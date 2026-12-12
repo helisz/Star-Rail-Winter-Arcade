@@ -44,11 +44,14 @@ export function App() {
   const [engine, setEngine] = useState<GameEngine | null>(null);
   const [metrics, setMetrics] = useState<StageMetrics>(() => computeStageMetrics());
 
-  // 初始化存档
+  // 初始化存档（不阻塞渲染）
   useEffect(() => {
-    initSave().catch((err) => {
-      console.error('[App] Failed to init save:', err);
-    });
+    const timer = setTimeout(() => {
+      initSave().catch((err) => {
+        console.error('[App] Failed to init save:', err);
+      });
+    }, 100);
+    return () => clearTimeout(timer);
   }, [initSave]);
 
   useEffect(() => {
