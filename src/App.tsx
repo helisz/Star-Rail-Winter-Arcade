@@ -9,6 +9,7 @@ import { StageMapScreen } from './ui/StageMapScreen';
 import { TitleScreen } from './ui/TitleScreen';
 import { TouchControls } from './ui/TouchControls';
 import { DevPanel } from './ui/DevPanel';
+import { FullscreenButton } from './ui/FullscreenButton';
 
 const STAGE_BASE_HEIGHT = 540;
 const MIN_ASPECT = 1.5; // 高于 4:3 (1.33)，逻辑宽下限 810
@@ -152,6 +153,9 @@ export function App() {
           </div>
         </div>
       )}
+
+      {/* 全屏按钮（屏幕正中央，进入全屏后消失） */}
+      <FullscreenButton />
     </div>
   );
 }
