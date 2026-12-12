@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+:root {
+  --jarilo-bg: #2B303A;
+  --jarilo-jade: #2A7B76;
+  --jarilo-gold: #C9A66B;
+}
+
+html,
+body,
+#root {
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: #000000;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.pixel-panel {
+  background-color: rgba(43, 48, 58, 0.92);
+  border: 2px solid #2A7B76;
+  box-shadow:
+    inset 0 0 0 2px rgba(201, 166, 107, 0.28),
+    0 4px 0 rgba(10, 12, 16, 0.8);
+}
+
+.pixel-panel-gold {
+  background-color: rgba(43, 48, 58, 0.94);
+  border: 2px solid #C9A66B;
+  box-shadow:
+    inset 0 0 0 2px rgba(42, 123, 118, 0.45),
+    0 4px 0 rgba(10, 12, 16, 0.85);
+}
+
+.pixel-btn {
+  border: 2px solid #C9A66B;
+  background: linear-gradient(180deg, #353c48 0%, #242932 100%);
+  box-shadow: 0 3px 0 #101318;
+  transition: transform 60ms ease, filter 80ms ease;
+}
+
+.pixel-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #101318;
+}
+
+.pixel-btn-jade {
+  border: 2px solid #48b8b0;
+  background: linear-gradient(180deg, #2A7B76 0%, #1d5753 100%);
+  box-shadow: 0 3px 0 #0d2b29;
+  transition: transform 60ms ease, filter 80ms ease;
+}
+
+.pixel-btn-jade:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #0d2b29;
+}
+
+.safe-x {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+@keyframes pulse-go {
+  0%, 100% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  50% {
+    opacity: 0.35;
+    transform: translateX(6px);
+  }
+}
+
+.animate-go {
+  animation: pulse-go 0.75s steps(4, end) infinite;
+}

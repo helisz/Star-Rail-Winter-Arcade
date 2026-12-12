@@ -1,0 +1,408 @@
+import type {
+  BattleItemConfig,
+  BattleItemId,
+  CharacterConfig,
+  CharacterId,
+  StageConfig,
+} from './types';
+
+// 360p 基准垂直视口分辨率 + 432px 扩展垂直地图（支持上下平滑滚动）
+export const BASE_HEIGHT = 360;
+export const BASE_WIDTH_16_9 = 640;
+export const WORLD_HEIGHT = 432;
+export const MAX_CAMERA_Y = WORLD_HEIGHT - BASE_HEIGHT; // 72px 垂直滚动空间
+
+// 可行走纵深区间（128px 宽敞纵深带，护栏位于 y = 244）
+export const WALK_MIN_Y = 248;
+export const WALK_MAX_Y = 376;
+export const RAILING_Y = 244;
+
+// 2.5D 纵深 Y 轴移动速度倍率（X:Y ≈ 2.2:1，经典街机透视手感）
+export const WALK_Y_SPEED_RATIO = 0.45;
+export const AIR_Y_SPEED_RATIO = 0.32;
+export const DASH_Y_SPEED_RATIO = 0.28;
+
+// 2.5D 透视近大远小缩放范围
+export const DEPTH_SCALE_MIN = 0.9;
+export const DEPTH_SCALE_MAX = 1.05;
+
+// 2.5D 纵深命中判定阈值（360p 基准）
+export const HIT_DEPTH_TOLERANCE = 22;
+
+// 重力与物理参数（自研 2.5D 坐标驱动，严禁 2D 物理引擎）
+export const GRAVITY = 900;
+export const JUMP_VELOCITY = 295;
+
+// 三阶梯度顿帧参数（轻击 / 重击挑空 / 下砸暴击破韧）
+export const HITSTOP_LIGHT = 0.055;
+export const HITSTOP_HEAVY = 0.095;
+export const HITSTOP_IMPACT = 0.125;
+export const HITSTOP_SECONDS = HITSTOP_LIGHT;
+export const PARRY_WINDOW_SECONDS = 0.15; // 精准弹反窗口 0.15s
+export const GUARD_DAMAGE_REDUCTION = 0.6; // 普通格挡减伤 60%
+
+// 3 人小队与双资源参数
+export const MAX_SP = 5;
+export const INITIAL_SP = 3;
+export const MAX_ENERGY = 100;
+export const BENCH_HEAL_RATE_PER_SEC = 0.015; // 后台每秒回复 1.5% 最大生命
+export const BENCH_ENERGY_SHARE = 0.5; // 后台获取能量 50%
+
+// 配色（雅利洛-VI 现代赛博像素风）
+export const PALETTE = {
+  bgDeep: 0x1b2029,
+  bgPanel: 0x2b303a,
+  jade: 0x2a7b76,
+  jadeBright: 0x48b8b0,
+  gold: 0xc9a66b,
+  goldBright: 0xf2d18b,
+  iceLight: 0x9ce3f5,
+  iceDark: 0x3b6e8c,
+  snowTop: 0xd9e4ec,
+  snowMid: 0xb7c7d6,
+  snowShadow: 0x738599,
+  danger: 0xe65353,
+};
+
+export const BATTLE_ITEMS: Record<BattleItemId, BattleItemConfig> = {
+  heal_spray: {
+    id: 'heal_spray',
+    name: '急救喷雾',
+    shortName: '急救',
+    description: '立即恢复当前角色 40% 最大生命值',
+    color: '#34D399',
+  },
+  thaw_agent: {
+    id: 'thaw_agent',
+    name: '解冻剂',
+    shortName: '解冻',
+    description: '解除冻结/机械臂束缚并获得 3 秒护盾',
+    color: '#7DD3FC',
+  },
+  energy_drink: {
+    id: 'energy_drink',
+    name: '能量饮料',
+    shortName: '能量',
+    description: '立即回复 +2 SP 与全队 +35 终结技能量',
+    color: '#F2D18B',
+  },
+};
+
+export const ALL_BATTLE_ITEM_IDS: BattleItemId[] = [
+  'heal_spray',
+  'thaw_agent',
+  'energy_drink',
+];
+
+export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
+  trailblazer: {
+    id: 'trailblazer',
+    name: '开拓者',
+    title: '银河球棒侠',
+    weaponType: '物理球棒',
+    element: 'physical',
+    maxHp: 1200,
+    atk: 118,
+    speed: 136,
+    primaryColor: 0x2b303a,
+    secondaryColor: 0xc9a66b,
+    accentColor: 0xe8d5a8,
+    vfxColor: 0xf2d18b,
+    hexPrimary: '#2B303A',
+    hexAccent: '#C9A66B',
+    skill1Name: '安息全垒打',
+    skill2Name: '前锋冲撞',
+    ultimateName: '星尘王牌',
+    ultimateQuote: '规则，就是用来打破的！',
+  },
+  danheng: {
+    id: 'danheng',
+    name: '丹恒',
+    title: '冷面小青龙',
+    weaponType: '风系长枪',
+    element: 'wind',
+    maxHp: 980,
+    atk: 135,
+    speed: 160,
+    primaryColor: 0x1f3d3b,
+    secondaryColor: 0x2a7b76,
+    accentColor: 0x5eead4,
+    vfxColor: 0x48e5c2,
+    hexPrimary: '#1F3D3B',
+    hexAccent: '#48B8B0',
+    skill1Name: '云骑枪术·疾雨',
+    skill2Name: '升龙穿云',
+    ultimateName: '洞天幻化·长梦一觉',
+    ultimateQuote: '生死虚实，一念之间——破！',
+  },
+  march7th: {
+    id: 'march7th',
+    name: '三月七',
+    title: '六相冰弓手',
+    weaponType: '冰系长弓',
+    element: 'ice',
+    maxHp: 1050,
+    atk: 105,
+    speed: 144,
+    primaryColor: 0x3b4d6b,
+    secondaryColor: 0x7dd3fc,
+    accentColor: 0xf9a8d4,
+    vfxColor: 0x7dd3fc,
+    hexPrimary: '#3B4D6B',
+    hexAccent: '#7DD3FC',
+    skill1Name: '冰霜陷阱',
+    skill2Name: '可爱即是正义',
+    ultimateName: '冰刻箭雨之时',
+    ultimateQuote: '试试本姑娘的厉害吧！',
+    isRanged: true,
+  },
+  natasha: {
+    id: 'natasha',
+    name: '娜塔莎',
+    title: '地火医生',
+    weaponType: '物理榴弹炮',
+    element: 'physical',
+    maxHp: 1320,
+    atk: 98,
+    speed: 128,
+    primaryColor: 0x3d354b,
+    secondaryColor: 0x2a7b76,
+    accentColor: 0xc9a66b,
+    vfxColor: 0xf59e0b,
+    hexPrimary: '#3D354B',
+    hexAccent: '#F59E0B',
+    skill1Name: '镇静榴弹',
+    skill2Name: '战地急救',
+    ultimateName: '新生之礼',
+    ultimateQuote: '乖孩子，打针一点也不痛哦。',
+    isRanged: true,
+  },
+};
+
+export const ALL_CHARACTER_IDS: CharacterId[] = [
+  'trailblazer',
+  'danheng',
+  'march7th',
+  'natasha',
+];
+
+export const DEFAULT_SQUAD: CharacterId[] = ['trailblazer', 'danheng', 'march7th'];
+
+export const STAGES: StageConfig[] = [
+  {
+    id: '1-1',
+    code: '1-1',
+    name: '寒潮雪原',
+    subtitle: '雅利洛-VI · 城郊雪原教学防线',
+    theme: 'snowfield',
+    enemyLevel: 6,
+    worldWidth: 1920,
+    description: '击退永冬灾影与霜晶造物，打破补给木箱回血，在第三屏击破精英·巨型霜晶造物的寒冰吐息蓄力。',
+    rewards: '首通 160 星琼 + 2,000 信用点 · 解锁 Lv.8',
+    waves: [
+      {
+        id: 1,
+        lockMinX: 0,
+        lockMaxX: 640,
+        triggerX: 120,
+        enemies: [
+          { type: 'everwinter_shade', xOffset: 430, worldY: 265 },
+          { type: 'everwinter_shade', xOffset: 510, worldY: 315 },
+          { type: 'everwinter_shade', xOffset: 560, worldY: 285 },
+        ],
+      },
+      {
+        id: 2,
+        lockMinX: 600,
+        lockMaxX: 1280,
+        triggerX: 780,
+        crates: [{ kind: 'med_crate', worldX: 880, worldY: 256 }],
+        enemies: [
+          { type: 'everwinter_shade', xOffset: 1020, worldY: 258 },
+          { type: 'everwinter_shade', xOffset: 1090, worldY: 328 },
+          { type: 'frostspawn', xOffset: 1180, worldY: 270 },
+          { type: 'frostspawn', xOffset: 1210, worldY: 318 },
+        ],
+      },
+      {
+        id: 3,
+        lockMinX: 1240,
+        lockMaxX: 1920,
+        triggerX: 1420,
+        isBossWave: true,
+        enemies: [
+          { type: 'everwinter_shade', xOffset: 1620, worldY: 262 },
+          { type: 'frostspawn', xOffset: 1660, worldY: 325 },
+          { type: 'elite_frostspawn', xOffset: 1760, worldY: 292 },
+        ],
+      },
+    ],
+  },
+  {
+    id: '1-2',
+    code: '1-2',
+    name: '银鬃封锁线',
+    subtitle: '雅利洛-VI · 残响回廊前哨',
+    theme: 'trench',
+    enemyLevel: 10,
+    worldWidth: 2480,
+    description: '银鬃近卫正面持盾格挡（需绕背或用战技破防），齿狼高速扑咬，关底迎战吹哨召唤援军的银鬃尉官。',
+    rewards: '首通 240 星琼 + 4,000 信用点 · 解锁 Lv.12',
+    waves: [
+      {
+        id: 1,
+        lockMinX: 0,
+        lockMaxX: 640,
+        triggerX: 120,
+        enemies: [
+          { type: 'silvermane_guard', xOffset: 430, worldY: 268 },
+          { type: 'silvermane_guard', xOffset: 510, worldY: 318 },
+          { type: 'silvermane_guard', xOffset: 570, worldY: 290 },
+        ],
+      },
+      {
+        id: 2,
+        lockMinX: 600,
+        lockMaxX: 1280,
+        triggerX: 780,
+        crates: [{ kind: 'med_crate', worldX: 900, worldY: 332 }],
+        enemies: [
+          { type: 'automaton_hound', xOffset: 1020, worldY: 260 },
+          { type: 'automaton_hound', xOffset: 1090, worldY: 325 },
+          { type: 'automaton_hound', xOffset: 1150, worldY: 290 },
+          { type: 'frostspawn', xOffset: 1210, worldY: 272 },
+        ],
+      },
+      {
+        id: 3,
+        lockMinX: 1240,
+        lockMaxX: 1860,
+        triggerX: 1420,
+        crates: [
+          { kind: 'med_crate', worldX: 1520, worldY: 262 },
+          { kind: 'energy_canister', worldX: 1580, worldY: 322 },
+        ],
+        enemies: [
+          { type: 'silvermane_guard', xOffset: 1700, worldY: 274 },
+          { type: 'automaton_hound', xOffset: 1760, worldY: 312 },
+        ],
+      },
+      {
+        id: 4,
+        lockMinX: 1820,
+        lockMaxX: 2480,
+        triggerX: 1980,
+        isBossWave: true,
+        enemies: [
+          { type: 'silvermane_guard', xOffset: 2180, worldY: 262 },
+          { type: 'silvermane_lieutenant', xOffset: 2320, worldY: 294 },
+        ],
+      },
+    ],
+  },
+  {
+    id: '1-3',
+    code: '1-3',
+    name: '大矿区与机械聚落',
+    subtitle: '雅利洛-VI · 下层区史瓦罗防线',
+    theme: 'mine',
+    enemyLevel: 15,
+    worldWidth: 2480,
+    description: '迎战空中暴走工蜂与重型霸体灰熊，关底对决史瓦罗：躲避红圈导弹，挣脱或切人打爆辅助机械臂！',
+    rewards: '首通 320 星琼 + 8,000 信用点 · 解锁 Lv.16',
+    waves: [
+      {
+        id: 1,
+        lockMinX: 0,
+        lockMaxX: 640,
+        triggerX: 120,
+        enemies: [
+          { type: 'automaton_beetle', xOffset: 440, worldY: 270 },
+          { type: 'automaton_beetle', xOffset: 520, worldY: 316 },
+          { type: 'automaton_grizzly', xOffset: 560, worldY: 292 },
+        ],
+      },
+      {
+        id: 2,
+        lockMinX: 600,
+        lockMaxX: 1280,
+        triggerX: 780,
+        enemies: [
+          { type: 'automaton_hound', xOffset: 1020, worldY: 264 },
+          { type: 'automaton_beetle', xOffset: 1120, worldY: 280 },
+          { type: 'automaton_grizzly', xOffset: 1180, worldY: 318 },
+        ],
+      },
+      {
+        id: 3,
+        lockMinX: 1240,
+        lockMaxX: 1860,
+        triggerX: 1420,
+        crates: [
+          { kind: 'med_crate', worldX: 1500, worldY: 266 },
+          { kind: 'energy_canister', worldX: 1560, worldY: 324 },
+        ],
+        enemies: [
+          { type: 'automaton_beetle', xOffset: 1720, worldY: 290 },
+        ],
+      },
+      {
+        id: 4,
+        lockMinX: 1820,
+        lockMaxX: 2480,
+        triggerX: 1980,
+        isBossWave: true,
+        enemies: [
+          { type: 'automaton_beetle', xOffset: 2180, worldY: 258 },
+          { type: 'boss_svarog', xOffset: 2330, worldY: 294 },
+        ],
+      },
+    ],
+  },
+  {
+    id: '1-4',
+    code: '1-4',
+    name: '永冬岭祭坛',
+    subtitle: '雅利洛-VI · 章节决战「虚妄之母」',
+    theme: 'altar',
+    enemyLevel: 20,
+    worldWidth: 1920,
+    description: '最终决战可可利亚：一阶段优先击碎「无尽寒冬冰柱」破除减伤，二阶段全力削韧打断全屏必杀「创世绝响」！',
+    rewards: '首通 600 星琼 + 15,000 信用点 · 解锁 Lv.20',
+    waves: [
+      {
+        id: 1,
+        lockMinX: 0,
+        lockMaxX: 640,
+        triggerX: 120,
+        enemies: [
+          { type: 'automaton_hound', xOffset: 430, worldY: 266 },
+          { type: 'frostspawn', xOffset: 510, worldY: 320 },
+          { type: 'automaton_grizzly', xOffset: 560, worldY: 292 },
+        ],
+      },
+      {
+        id: 2,
+        lockMinX: 600,
+        lockMaxX: 1280,
+        triggerX: 780,
+        crates: [
+          { kind: 'med_crate', worldX: 880, worldY: 262 },
+          { kind: 'energy_canister', worldX: 940, worldY: 324 },
+        ],
+        enemies: [
+          { type: 'silvermane_guard', xOffset: 1080, worldY: 274 },
+          { type: 'automaton_beetle', xOffset: 1150, worldY: 312 },
+        ],
+      },
+      {
+        id: 3,
+        lockMinX: 1240,
+        lockMaxX: 1920,
+        triggerX: 1420,
+        isBossWave: true,
+        enemies: [{ type: 'boss_cocolia', xOffset: 1750, worldY: 292 }],
+      },
+    ],
+  },
+];

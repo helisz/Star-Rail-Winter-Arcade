@@ -1,0 +1,1839 @@
+import { Application, Container, Graphics, TextureSource } from 'pixi.js';
+import { useGameUIStore } from '../store/useGameUIStore';
+import { AudioManager, type SfxName } from './AudioManager';
+import { BackgroundRenderer } from './BackgroundRenderer';
+import {
+  BASE_HEIGHT,
+  BASE_WIDTH_16_9,
+  BENCH_ENERGY_SHARE,
+  BENCH_HEAL_RATE_PER_SEC,
+  CHARACTERS,
+  GRAVITY,
+  GUARD_DAMAGE_REDUCTION,
+  HIT_DEPTH_TOLERANCE,
+  HITSTOP_HEAVY,
+  HITSTOP_IMPACT,
+  HITSTOP_LIGHT,
+  INITIAL_SP,
+  MAX_CAMERA_Y,
+  MAX_ENERGY,
+  MAX_SP,
+  STAGES,
+  WALK_MAX_Y,
+  WALK_MIN_Y,
+} from './constants';
+import { CrateEntity } from './entities/CrateEntity';
+import { EnemyEntity, type EnemyAttackEvent } from './entities/EnemyEntity';
+import {
+  PlayerEntity,
+  type AttackEventPayload,
+  type HitstopTier,
+} from './entities/PlayerEntity';
+import { InputManager } from './InputManager';
+import { ObjectPool } from './ObjectPool';
+import type {
+  BattleItemId,
+  BattleItemSlot,
+  BossHudState,
+  CharacterId,
+  SquadMemberState,
+  StageConfig,
+} from './types';
+import { VfxManager } from './VfxManager';
+
+interface Projectile {
+  gfx: Graphics;
+  fromPlayer: boolean;
+  worldX: number;
+  worldY: number;
+  worldZ: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  gravity: number;
+  damage: number;
+  toughnessDmg: number;
+  poiseWeight: number;
+  color: number;
+  age: number;
+  maxAge: number;
+  pierce?: boolean;
+  explosiveRadius?: number;
+  applySlow?: boolean;
+  applyWeaken?: boolean;
+  launchZ?: number;
+  hitIds?: Set<number>;
+  ownerEnemy?: EnemyEntity;
+}
+
+interface GroundZone {
+  kind: 'frost_trap' | 'heal_beacon';
+  worldX: number;
+  worldY: number;
+  radius: number;
+  remaining: number;
+  tickTimer: number;
+  gfx: Graphics;
+}
+
+interface HazardCircle {
+  worldX: number;
+  worldY: number;
+  radius: number;
+  age: number;
+  detonateTime: number;
+  damage: number;
+  color: number;
+  gfx: Graphics;
+}
+
+function getHitstopSeconds(tier: HitstopTier): number {
+  if (tier === 'impact') return HITSTOP_IMPACT;
+  if (tier === 'heavy') return HITSTOP_HEAVY;
+  return HITSTOP_LIGHT;
+}
+
+export class GameEngine {
+  public readonly inputManager: InputManager;
+
+  private app: Application | null = null;
+
+  private worldContainer = new Container();
+  private groundEffectLayer = new Container();
+  private entityLayer = new Container();
+  private debugBoundsGfx = new Graphics();
+  private background: BackgroundRenderer | null = null;
+  private vfx: VfxManager | null = null;
+
+  private player: PlayerEntity | null = null;
+  private enemies: EnemyEntity[] = [];
+  private crates: CrateEntity[] = [];
+  private enemyIdCounter = 1;
+
+  private projectilePool: ObjectPool<Graphics> | null = null;
+  private projectiles: Projectile[] = [];
+  private groundZones: GroundZone[] = [];
+  private hazards: HazardCircle[] = [];
+
+  // 舞台尺寸与双轴摄像机
+  private viewportWidth = BASE_WIDTH_16_9;
+  private cameraX = 0;
+  private cameraY = 24;
+  private shakeFrames = 0;
+  private shakeIntensity = 3;
+
+  // 分层时间控制：isSystemPaused 与 worldTimeScale 严格解耦
+  private isSystemPaused = false;
+  private worldTimeScale = 1;
+  private hitstopTimer = 0;
+  private ultFreezeTimer = 0;
+
+  // 史瓦罗机械臂抓捕状态
+  private trappedHand: EnemyEntity | null = null;
+  private trappedCharacterId: CharacterId | null = null;
+  private trapEscapeProgress = 0;
+  private trapDamageTick = 0;
+
+  // 战斗状态
+  private stage: StageConfig = STAGES[0];
+  private squad: SquadMemberState[] = [];
+  private battleItems: BattleItemSlot[] = [];
+  private activeSquadIdx = 0;
+  private sp = INITIAL_SP;
+  private basicHitCounterForSp = 0;
+  private waveIndex = 0;
+  private waveSpawned = false;
+  private waveCleared = false;
+  private battleFinished = false;
+
+  private combo = 0;
+  private maxCombo = 0;
+  private comboResetTimer = 0;
+  private battleElapsedSec = 0;
+
+  private hudSyncTimer = 0;
+  private lastClearWaveSeq = 0;
+  private lastBattleRunId = -1;
+  private destroyed = false;
+
+  // FPS 统计
+  private fps = 60;
+  private fpsSamples = 0;
+  private fpsTimer = 0;
+
+  constructor() {
+    this.inputManager = new InputManager(
+      () => {
+        const store = useGameUIStore.getState();
+        if (store.screen !== 'BATTLE') return;
+        if (store.modal === 'PAUSE') {
+          store.setModal('NONE');
+        } else if (store.modal === 'NONE') {
+          store.setModal('PAUSE');
+        }
+      },
+      (itemId) => {
+        const store = useGameUIStore.getState();
+        if (store.screen === 'BATTLE' && store.modal === 'NONE') {
+          store.requestUseBattleItem(itemId);
+        }
+      },
+      () => {
+        if (this.trappedHand && this.trappedCharacterId === this.getActiveMember()?.id) {
+          this.trapEscapeProgress = Math.min(100, this.trapEscapeProgress + 16);
+          if (this.trapEscapeProgress >= 100) {
+            this.releaseFromTrap(true);
+          }
+        }
+      }
+    );
+  }
+
+  public async mount(host: HTMLElement, stageW = 960, stageH = 540): Promise<void> {
+    this.destroyed = false;
+
+    TextureSource.defaultOptions.scaleMode = 'nearest';
+
+    const app = new Application();
+    const initialW = this.computeLogicalWidth(stageW, stageH);
+    this.viewportWidth = initialW;
+
+    await app.init({
+      width: initialW,
+      height: BASE_HEIGHT,
+      backgroundColor: 0x161920,
+      antialias: false,
+      roundPixels: true,
+      resolution: 1,
+      powerPreference: 'high-performance',
+    });
+
+    if (this.destroyed) {
+      app.destroy(true);
+      return;
+    }
+
+    this.app = app;
+    const canvas = app.canvas;
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.imageRendering = 'pixelated';
+    host.innerHTML = '';
+    host.appendChild(canvas);
+
+    this.worldContainer.addChild(this.groundEffectLayer);
+
+    this.entityLayer.sortableChildren = true;
+    this.worldContainer.addChild(this.entityLayer);
+
+    this.vfx = new VfxManager();
+    this.worldContainer.addChild(this.vfx.container);
+
+    this.debugBoundsGfx.zIndex = 9998;
+    this.worldContainer.addChild(this.debugBoundsGfx);
+
+    this.projectilePool = new ObjectPool<Graphics>(
+      () => {
+        const g = new Graphics();
+        g.visible = false;
+        this.entityLayer.addChild(g);
+        return g;
+      },
+      36,
+      (g) => {
+        g.clear();
+        g.visible = false;
+      }
+    );
+
+    app.stage.addChild(this.worldContainer);
+    this.inputManager.mount();
+
+    const store = useGameUIStore.getState();
+    this.lastBattleRunId = store.battleRunId;
+    this.lastClearWaveSeq = store.pendingClearWaveSeq;
+    this.initBattleFromStore();
+
+    app.ticker.add(this.tick);
+  }
+
+  public setStageSize(stageW: number, stageH: number): void {
+    const nextLogicalW = this.computeLogicalWidth(stageW, stageH);
+    if (nextLogicalW === this.viewportWidth) return;
+    this.viewportWidth = nextLogicalW;
+    if (this.app) {
+      this.app.renderer.resize(nextLogicalW, BASE_HEIGHT);
+      this.background?.setViewportWidth(nextLogicalW);
+    }
+  }
+
+  public destroy(): void {
+    this.destroyed = true;
+    this.inputManager.unmount();
+    if (this.app) {
+      this.app.ticker.remove(this.tick);
+      this.app.destroy(true, { children: true });
+      this.app = null;
+    }
+  }
+
+  private computeLogicalWidth(stageW: number, stageH: number): number {
+    if (stageW <= 0 || stageH <= 0) return BASE_WIDTH_16_9;
+    const aspect = Math.min(2.2, Math.max(1.5, stageW / stageH));
+    return Math.round(BASE_HEIGHT * aspect);
+  }
+
+  private initBattleFromStore(): void {
+    if (!this.app) return;
+    const store = useGameUIStore.getState();
+    this.stage = STAGES.find((s) => s.id === store.selectedStageId) ?? STAGES[0];
+
+    for (const e of this.enemies) {
+      this.entityLayer.removeChild(e.container);
+    }
+    this.enemies = [];
+    for (const c of this.crates) {
+      this.entityLayer.removeChild(c.container);
+    }
+    this.crates = [];
+    this.clearProjectiles();
+    this.clearGroundZonesAndHazards();
+    this.vfx?.clearAll();
+
+    if (this.player) {
+      this.entityLayer.removeChild(this.player.container);
+      this.player = null;
+    }
+
+    if (this.background) {
+      this.app.stage.removeChild(this.background.container);
+    }
+    this.background = new BackgroundRenderer(this.stage.worldWidth);
+    this.background.setViewportWidth(this.viewportWidth);
+    this.app.stage.addChildAt(this.background.container, 0);
+
+    this.squad = store.activeSquad.map((m) => ({ ...m }));
+    if (this.squad.length === 0) {
+      this.squad = (['trailblazer', 'danheng', 'march7th'] as CharacterId[]).map((id) => ({
+        id,
+        name: CHARACTERS[id].name,
+        hp: CHARACTERS[id].maxHp,
+        maxHp: CHARACTERS[id].maxHp,
+        energy: 0,
+        alive: true,
+        shield: 0,
+        isFrozen: false,
+      }));
+    }
+    this.battleItems = store.battleItems.map((s) => ({ ...s }));
+    this.activeSquadIdx = 0;
+    this.sp = INITIAL_SP;
+    this.basicHitCounterForSp = 0;
+
+    const player = new PlayerEntity(this.squad[0].id);
+    player.worldX = 110;
+    player.worldY = 308;
+    player.worldZ = 0;
+    player.facing = 1;
+    this.player = player;
+    this.entityLayer.addChild(player.container);
+
+    this.cameraX = 0;
+    this.cameraY = 32;
+    this.waveIndex = 0;
+    this.waveSpawned = false;
+    this.waveCleared = false;
+    this.battleFinished = false;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.comboResetTimer = 0;
+    this.battleElapsedSec = 0;
+    this.hitstopTimer = 0;
+    this.ultFreezeTimer = 0;
+    this.worldTimeScale = 1;
+    this.trappedHand = null;
+    this.trappedCharacterId = null;
+    this.trapEscapeProgress = 0;
+
+    store.setUltimateCutin(null);
+    this.spawnWave(0);
+    this.syncHudToStore(true);
+    this.updateDebugGlobal();
+  }
+
+  private spawnWave(index: number): void {
+    const wave = this.stage.waves[index];
+    if (!wave) return;
+    this.waveIndex = index;
+    this.waveSpawned = true;
+    this.waveCleared = false;
+
+    const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
+    for (const def of wave.enemies) {
+      const enemy = new EnemyEntity(
+        this.enemyIdCounter++,
+        def.type,
+        def.xOffset,
+        def.worldY,
+        levelScale
+      );
+      enemy.setGroundBounceCallback((bounced) => this.handleEnemyGroundBounce(bounced));
+      this.enemies.push(enemy);
+      this.entityLayer.addChild(enemy.container);
+    }
+
+    if (wave.crates) {
+      for (const cDef of wave.crates) {
+        const crate = new CrateEntity(cDef.kind, cDef.worldX, cDef.worldY);
+        this.crates.push(crate);
+        this.entityLayer.addChild(crate.container);
+      }
+    }
+
+    if (wave.isBossWave) {
+      useGameUIStore.getState().pushCallout('WARNING · 强敌来袭', '#E65353');
+    }
+  }
+
+  private handleEnemyGroundBounce(enemy: EnemyEntity): void {
+    this.vfx?.spawnSlamImpact(enemy.worldX, enemy.worldY, 0x9ce3f5, 34);
+    AudioManager.playSfx('bounce');
+    this.triggerCameraShake(2, 2);
+  }
+
+  private tick = (): void => {
+    if (!this.app) return;
+    const rawDt = Math.min(0.05, this.app.ticker.deltaMS / 1000);
+
+    this.fpsSamples += 1;
+    this.fpsTimer += rawDt;
+    if (this.fpsTimer >= 0.5) {
+      this.fps = Math.round(this.fpsSamples / this.fpsTimer);
+      this.fpsSamples = 0;
+      this.fpsTimer = 0;
+    }
+
+    const store = useGameUIStore.getState();
+
+    if (store.battleRunId !== this.lastBattleRunId) {
+      this.lastBattleRunId = store.battleRunId;
+      this.initBattleFromStore();
+    }
+
+    this.isSystemPaused =
+      store.screen !== 'BATTLE' || store.modal !== 'NONE' || store.isPortraitBlocked;
+    if (this.isSystemPaused) {
+      if (store.isPortraitBlocked) {
+        this.inputManager.reset();
+      }
+      this.updateDebugGlobal();
+      return;
+    }
+
+    if (store.pendingClearWaveSeq !== this.lastClearWaveSeq) {
+      this.lastClearWaveSeq = store.pendingClearWaveSeq;
+      for (const e of this.enemies) {
+        if (e.isAlive()) {
+          e.applyDamage(99999, 999, 0, 0);
+        }
+      }
+    }
+
+    if (store.devFlags.infiniteResources) {
+      this.sp = MAX_SP;
+      for (const m of this.squad) {
+        if (m.alive) m.energy = MAX_ENERGY;
+      }
+    }
+
+    if (store.pendingUseItem) {
+      const req = store.pendingUseItem;
+      store.clearPendingUseItem();
+      this.useBattleItem(req.id);
+    }
+
+    // 分层时间缩放：终结技全屏时停特写 (worldTimeScale = 0) 与三阶顿帧
+    if (this.ultFreezeTimer > 0) {
+      this.ultFreezeTimer -= rawDt;
+      this.worldTimeScale = 0;
+      if (this.ultFreezeTimer <= 0) {
+        store.setUltimateCutin(null);
+      }
+    } else if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= rawDt;
+      this.worldTimeScale = 0.03;
+    } else {
+      this.worldTimeScale = 1;
+    }
+
+    const worldDt = rawDt * this.worldTimeScale;
+    this.battleElapsedSec += worldDt;
+
+    if (this.combo > 0) {
+      this.comboResetTimer -= worldDt;
+      if (this.comboResetTimer <= 0) {
+        this.combo = 0;
+      }
+    }
+
+    // 后台存活角色每秒回复 1.5% 最大生命
+    for (let i = 0; i < this.squad.length; i += 1) {
+      if (i !== this.activeSquadIdx && this.squad[i].alive) {
+        const m = this.squad[i];
+        m.hp = Math.min(m.maxHp, m.hp + m.maxHp * BENCH_HEAL_RATE_PER_SEC * worldDt);
+      }
+    }
+
+    const input = this.inputManager.sample();
+    this.handleSquadSwitching(input.justPressed.SWITCH_PREV, input.justPressed.SWITCH_NEXT);
+
+    if (this.trappedHand && !this.trappedHand.isAlive()) {
+      this.releaseFromTrap(false);
+    }
+
+    const isActiveCharTrapped =
+      this.trappedHand !== null &&
+      this.trappedHand.isAlive() &&
+      this.trappedCharacterId === this.getActiveMember().id;
+
+    if (isActiveCharTrapped && this.trappedHand && this.player) {
+      this.player.worldX = this.trappedHand.worldX;
+      this.player.worldY = this.trappedHand.worldY;
+      this.player.worldZ = 10;
+      this.trapDamageTick += worldDt;
+      if (this.trapDamageTick >= 0.85) {
+        this.trapDamageTick = 0;
+        this.applyDirectDamageToActive(38, '抓捕挤压');
+      }
+    }
+
+    const currentWave = this.stage.waves[this.waveIndex];
+    const minBoundX = currentWave ? currentWave.lockMinX : 0;
+    const maxBoundX =
+      currentWave && !this.waveCleared
+        ? Math.max(currentWave.lockMaxX, currentWave.lockMinX + this.viewportWidth)
+        : this.stage.worldWidth;
+
+    const playerDt = this.ultFreezeTimer > 0 ? rawDt : worldDt;
+    if (this.player && !isActiveCharTrapped) {
+      this.player.update(playerDt, input, minBoundX, maxBoundX, this.createPlayerCallbacks());
+    }
+
+    const hasAlivePillars = this.enemies.some((e) => e.type === 'ice_pillar' && e.isAlive());
+    for (const enemy of this.enemies) {
+      if (enemy.type === 'boss_cocolia') {
+        enemy.shieldedByPillars = hasAlivePillars;
+      }
+      // 顿帧期间受击敌人继续高频震颤（卡肉感核心）
+      enemy.updateHitShake(rawDt);
+    }
+
+    if (this.player) {
+      for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+        const enemy = this.enemies[i];
+        enemy.update(
+          worldDt,
+          this.player.worldX,
+          this.player.worldY,
+          minBoundX,
+          maxBoundX,
+          (ev) => this.resolveEnemyAttack(ev)
+        );
+        if (enemy.isReadyToRemove()) {
+          this.entityLayer.removeChild(enemy.container);
+          this.enemies.splice(i, 1);
+        }
+      }
+    }
+
+    for (const c of this.crates) {
+      if (!c.broken) {
+        c.update(worldDt);
+        c.syncVisualTransform(store.devFlags.showHitboxes);
+      }
+    }
+    this.updateGroundZones(worldDt);
+    this.updateHazards(worldDt);
+    this.updateProjectiles(worldDt);
+    this.updateWaveProgression();
+
+    this.updateCamera(minBoundX, maxBoundX);
+    this.background?.update(this.cameraX, this.cameraY, worldDt);
+    // 特效与火星粒子在顿帧期间保持实时飞散（rawDt），强化视觉爆发力
+    this.vfx?.update(rawDt);
+
+    const showHitboxes = store.devFlags.showHitboxes;
+    this.player?.syncVisualTransform(showHitboxes);
+    for (const enemy of this.enemies) {
+      enemy.syncVisualTransform(showHitboxes);
+    }
+    this.drawDebugWalkBounds(showHitboxes, minBoundX, maxBoundX);
+
+    this.hudSyncTimer += rawDt;
+    if (this.hudSyncTimer >= 0.05) {
+      this.hudSyncTimer = 0;
+      this.syncHudToStore(false);
+    }
+
+    this.updateDebugGlobal();
+  };
+
+  private createPlayerCallbacks() {
+    const store = useGameUIStore.getState();
+    return {
+      onHitFrame: (payload: AttackEventPayload) => this.resolvePlayerHitFrame(payload),
+      onSlamLand: (payload: AttackEventPayload) => this.resolvePlayerSlamLand(payload),
+      onAfterimage: (x: number, y: number, facing: 1 | -1, color: number) =>
+        this.vfx?.spawnAfterimage(x, y, facing, color),
+      onPlaySfx: (name: SfxName) => AudioManager.playSfx(name),
+      canSpendSp: () => this.sp >= 1 || store.devFlags.infiniteResources,
+      spendSp: () => {
+        if (!store.devFlags.infiniteResources) {
+          this.sp = Math.max(0, this.sp - 1);
+        }
+      },
+      canUseUltimate: () =>
+        this.getActiveMember().energy >= MAX_ENERGY || store.devFlags.infiniteResources,
+      consumeUltimate: () => {
+        if (!store.devFlags.infiniteResources) {
+          this.getActiveMember().energy = 0;
+        }
+        this.triggerUltimateCutin();
+      },
+      onGainShield: (amount: number) => {
+        const m = this.getActiveMember();
+        m.shield = Math.min(m.maxHp * 0.5, m.shield + amount);
+        if (this.player) {
+          this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `+SHIELD`, '#7DD3FC', 10);
+        }
+      },
+      onCallout: (text: string, color?: string) => store.pushCallout(text, color),
+    };
+  }
+
+  private triggerUltimateCutin(): void {
+    if (!this.player) return;
+    const cfg = this.player.config;
+    this.ultFreezeTimer = 0.65;
+    this.triggerCameraShake(6, 4);
+    useGameUIStore.getState().setUltimateCutin({
+      characterId: cfg.id,
+      characterName: cfg.name,
+      ultimateName: cfg.ultimateName,
+      quote: cfg.ultimateQuote,
+      hexAccent: cfg.hexAccent,
+      hexPrimary: cfg.hexPrimary,
+    });
+  }
+
+  private getActiveMember(): SquadMemberState {
+    return this.squad[this.activeSquadIdx] ?? this.squad[0];
+  }
+
+  private gainTeamEnergy(activeAmount: number): void {
+    for (let i = 0; i < this.squad.length; i += 1) {
+      const m = this.squad[i];
+      if (!m.alive) continue;
+      const gain = i === this.activeSquadIdx ? activeAmount : activeAmount * BENCH_ENERGY_SHARE;
+      m.energy = Math.min(MAX_ENERGY, m.energy + gain);
+    }
+  }
+
+  private useBattleItem(id: BattleItemId): void {
+    const slot = this.battleItems.find((s) => s.id === id);
+    if (!slot || slot.count <= 0 || !this.player) return;
+    slot.count -= 1;
+    AudioManager.playSfx('skill');
+
+    const active = this.getActiveMember();
+    if (id === 'heal_spray') {
+      const heal = Math.round(active.maxHp * 0.4);
+      active.hp = Math.min(active.maxHp, active.hp + heal);
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `+${heal} HP`, '#34D399', 12);
+      useGameUIStore.getState().pushCallout('使用急救喷雾 +40% HP', '#34D399');
+    } else if (id === 'thaw_agent') {
+      active.isFrozen = false;
+      active.shield = Math.min(active.maxHp * 0.4, active.shield + Math.round(active.maxHp * 0.25));
+      if (this.trappedHand) this.releaseFromTrap(true);
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, '解除异常+护盾', '#7DD3FC', 11);
+      useGameUIStore.getState().pushCallout('使用解冻剂 · 异常解除', '#7DD3FC');
+    } else if (id === 'energy_drink') {
+      this.sp = Math.min(MAX_SP, this.sp + 2);
+      for (const m of this.squad) {
+        if (m.alive) m.energy = Math.min(MAX_ENERGY, m.energy + 35);
+      }
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, '+2 SP / +35 EN', '#F2D18B', 11);
+      useGameUIStore.getState().pushCallout('能量饮料 · SP与能量补充', '#F2D18B');
+    }
+    this.syncHudToStore(true);
+  }
+
+  private handleSquadSwitching(switchPrev: boolean, switchNext: boolean): void {
+    const store = useGameUIStore.getState();
+
+    if (store.pendingSwitchTo) {
+      const req = store.pendingSwitchTo;
+      store.clearPendingSwitch();
+      const targetIdx = this.squad.findIndex((m) => m.id === req.id && m.alive);
+      if (targetIdx !== -1) {
+        if (targetIdx !== this.activeSquadIdx) {
+          this.performSwitchToIndex(targetIdx);
+        }
+        if (req.triggerUltimate && this.player) {
+          this.player.triggerUltimateImmediate(this.createPlayerCallbacks());
+        }
+      }
+      return;
+    }
+
+    if (!switchPrev && !switchNext) return;
+    const step = switchNext ? 1 : -1;
+    const len = this.squad.length;
+    for (let offset = 1; offset < len; offset += 1) {
+      const candidate = (this.activeSquadIdx + step * offset + len) % len;
+      if (this.squad[candidate].alive) {
+        this.performSwitchToIndex(candidate);
+        break;
+      }
+    }
+  }
+
+  private performSwitchToIndex(nextIdx: number): void {
+    if (!this.player || nextIdx === this.activeSquadIdx) return;
+    const wasTrapped = this.trappedHand && this.trappedCharacterId === this.getActiveMember().id;
+    this.activeSquadIdx = nextIdx;
+    const nextMember = this.squad[nextIdx];
+    this.player.setCharacter(nextMember.id);
+
+    if (wasTrapped) {
+      this.player.worldX = Math.max(24, this.player.worldX - this.player.facing * 38);
+      this.player.worldZ = 0;
+    }
+
+    AudioManager.playSfx('switch');
+    this.vfx?.spawnGroundWave(
+      this.player.worldX,
+      this.player.worldY,
+      CHARACTERS[nextMember.id].vfxColor,
+      28
+    );
+    this.vfx?.spawnText(
+      this.player.worldX,
+      this.player.worldY - 88,
+      nextMember.name,
+      CHARACTERS[nextMember.id].hexAccent,
+      12
+    );
+    this.syncHudToStore(true);
+  }
+
+  /** 开拓者陨星重砸 / 丹恒螺旋落枪 落地瞬间震地 AOE 结算 */
+  private resolvePlayerSlamLand(payload: AttackEventPayload): void {
+    if (!this.player) return;
+    const player = this.player;
+    const cfg = player.config;
+    const slamX = player.worldX + player.facing * payload.offsetX;
+    const radius = payload.rangeX * 0.5;
+
+    this.vfx?.spawnSlamImpact(slamX, player.worldY, cfg.vfxColor, radius);
+    AudioManager.playSfx('slam');
+    this.triggerCameraShake(6, 5);
+
+    let hitCount = 0;
+    for (const crate of this.crates) {
+      if (crate.broken) continue;
+      if (
+        Math.abs(crate.worldY - player.worldY) < 42 &&
+        Math.abs(crate.worldX - slamX) <= radius + 18
+      ) {
+        if (crate.hit()) this.onCrateDestroyed(crate);
+      }
+    }
+
+    for (const enemy of this.enemies) {
+      if (!enemy.isAlive()) continue;
+      if (Math.abs(enemy.worldY - player.worldY) >= 44) continue;
+      if (Math.abs(enemy.worldX - slamX) > radius + enemy.hurtWidth * 0.5) continue;
+
+      this.applyPlayerHitToEnemy(enemy, payload);
+      hitCount += 1;
+    }
+
+    if (hitCount > 0) {
+      this.hitstopTimer = Math.max(this.hitstopTimer, HITSTOP_IMPACT);
+      this.gainTeamEnergy(10 * hitCount);
+    }
+  }
+
+  private resolvePlayerHitFrame(payload: AttackEventPayload): void {
+    if (!this.player) return;
+    const player = this.player;
+    const cfg = player.config;
+
+    // 特殊地面技能
+    if (payload.kind === 'skill1' && cfg.id === 'march7th') {
+      this.spawnGroundZone('frost_trap', player.worldX + player.facing * 72, player.worldY, 46, 6.0);
+    } else if (payload.kind === 'skill2' && cfg.id === 'natasha') {
+      this.spawnGroundZone('heal_beacon', player.worldX, player.worldY, 58, 6.0);
+    } else if (payload.kind === 'ultimate' && cfg.id === 'natasha') {
+      this.vfx?.spawnSkyRain(player.worldX, 0x34d399, 14);
+      for (const m of this.squad) {
+        if (m.alive) {
+          m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.35));
+          m.isFrozen = false;
+        }
+      }
+      if (this.trappedHand) this.releaseFromTrap(true);
+      this.vfx?.spawnText(player.worldX, player.worldY - 94, '全队 +35% HP', '#34D399', 13);
+      return;
+    }
+
+    // 远程/特殊弹道派生（三月七冰箭系列、娜塔莎抛物线榴弹系列）
+    if (payload.isRanged && payload.rangedStyle) {
+      this.spawnCharacterRangedAttack(payload);
+      return;
+    }
+
+    // 专属视觉刀光/冰棱
+    if (payload.rangedStyle === 'ice_spike') {
+      // 三月七 W+J 远程地面升腾冰棱挑空
+      const spikeX = player.worldX + player.facing * payload.offsetX;
+      this.vfx?.spawnIceSpike(spikeX, player.worldY);
+      AudioManager.playSfx('launch');
+    } else if (payload.kind === 'launcher') {
+      this.vfx?.spawnLauncherArc(
+        player.worldX + player.facing * 26,
+        player.worldY - player.worldZ - 36,
+        player.facing,
+        cfg.vfxColor
+      );
+    } else if (payload.kind === 'ultimate') {
+      if (cfg.id === 'danheng') {
+        this.vfx?.spawnDragonBeam(player.worldX, player.worldY - 36, player.facing);
+      } else if (cfg.id === 'march7th') {
+        this.vfx?.spawnSkyRain(player.worldX + player.facing * 60, 0x7dd3fc, 16);
+      } else {
+        this.vfx?.spawnSlamImpact(player.worldX + player.facing * 45, player.worldY, cfg.vfxColor, 115);
+      }
+    } else {
+      const isBig =
+        payload.kind === 'skill1' ||
+        payload.kind === 'skill2' ||
+        payload.kind === 'basic3' ||
+        payload.kind === 'air3' ||
+        payload.kind === 'dash_attack';
+      const tilt = payload.kind === 'basic2' ? -0.35 : payload.kind === 'basic3' ? 0.35 : 0;
+      this.vfx?.spawnSlash(
+        player.worldX + player.facing * payload.offsetX,
+        player.worldY - player.worldZ - 38,
+        player.facing,
+        cfg.vfxColor,
+        isBig,
+        tilt
+      );
+    }
+
+    const hitCenterX =
+      payload.kind === 'ultimate' && cfg.id === 'danheng'
+        ? player.worldX + player.facing * 190
+        : player.worldX + player.facing * payload.offsetX;
+    const halfRangeX =
+      payload.kind === 'ultimate' && cfg.id === 'danheng'
+        ? 210
+        : payload.kind === 'ultimate' && cfg.id === 'march7th'
+          ? 280
+          : payload.rangeX * 0.5;
+    const depthTolerance =
+      payload.kind === 'ultimate'
+        ? 105
+        : payload.kind === 'skill1' || payload.kind === 'skill2'
+          ? 34
+          : HIT_DEPTH_TOLERANCE;
+
+    for (const crate of this.crates) {
+      if (crate.broken) continue;
+      if (Math.abs(player.worldY - crate.worldY) >= depthTolerance + 10) continue;
+      if (Math.abs(crate.worldX - hitCenterX) <= halfRangeX + 20) {
+        const destroyed = crate.hit();
+        this.vfx?.spawnHitSpark(crate.worldX, crate.worldY - 18, cfg.vfxColor, false);
+        AudioManager.playSfx('hit');
+        if (destroyed) this.onCrateDestroyed(crate);
+      }
+    }
+
+    let hitCount = 0;
+    let killCount = 0;
+
+    for (const enemy of this.enemies) {
+      if (!enemy.isAlive()) continue;
+      if (Math.abs(player.worldY - enemy.worldY) >= depthTolerance) continue;
+      const dx = Math.abs(enemy.worldX - hitCenterX);
+      if (dx > halfRangeX + enemy.hurtWidth * 0.5) continue;
+
+      const zAllowance = payload.kind === 'ultimate' ? 150 : 68;
+      if (Math.abs(player.worldZ - enemy.worldZ) > zAllowance) continue;
+
+      const killed = this.applyPlayerHitToEnemy(enemy, payload);
+      hitCount += 1;
+      if (killed) killCount += 1;
+    }
+
+    if (payload.kind === 'ultimate' && cfg.id === 'trailblazer' && killCount > 0) {
+      this.getActiveMember().energy = Math.min(MAX_ENERGY, this.getActiveMember().energy + 30);
+      this.vfx?.spawnText(player.worldX, player.worldY - 94, '+30 ENERGY', '#F2D18B', 11);
+    }
+
+    if (hitCount > 0) {
+      player.notifyHitConfirmed();
+      this.hitstopTimer = Math.max(this.hitstopTimer, getHitstopSeconds(payload.hitstopTier));
+
+      const isBasic =
+        payload.kind === 'basic1' ||
+        payload.kind === 'basic2' ||
+        payload.kind === 'basic3' ||
+        payload.kind === 'launcher' ||
+        payload.kind === 'dash_attack' ||
+        payload.kind === 'air1' ||
+        payload.kind === 'air2' ||
+        payload.kind === 'air3';
+      if (isBasic) {
+        this.gainTeamEnergy(5 * hitCount);
+        this.basicHitCounterForSp += hitCount;
+        if (this.basicHitCounterForSp >= 3) {
+          this.basicHitCounterForSp -= 3;
+          if (this.sp < MAX_SP) {
+            this.sp += 1;
+            this.vfx?.spawnText(player.worldX, player.worldY - 92, '+1 SP', '#48B8B0', 10);
+          }
+        }
+      } else if (payload.kind === 'skill1' || payload.kind === 'skill2') {
+        this.gainTeamEnergy(20);
+      }
+    }
+  }
+
+  private spawnCharacterRangedAttack(payload: AttackEventPayload): void {
+    if (!this.player) return;
+    const p = this.player;
+    const cfg = p.config;
+    const baseDmg = Math.round(cfg.atk * payload.damageMult);
+    const style = payload.rangedStyle;
+
+    this.vfx?.spawnSlash(
+      p.worldX + p.facing * 20,
+      p.worldY - p.worldZ - 38,
+      p.facing,
+      cfg.vfxColor,
+      style === 'arrow_pierce' || style === 'grenade_heavy'
+    );
+
+    if (style === 'arrow' || style === 'arrow_pierce') {
+      this.spawnProjectile({
+        fromPlayer: true,
+        worldX: p.worldX + p.facing * 20,
+        worldY: p.worldY,
+        worldZ: p.worldZ + 38,
+        vx: p.facing * (style === 'arrow_pierce' ? 390 : 340),
+        vy: 0,
+        vz: 0,
+        gravity: 0,
+        damage: baseDmg,
+        toughnessDmg: payload.toughnessDmg,
+        poiseWeight: payload.poiseWeight,
+        color: style === 'arrow_pierce' ? 0xe0f2fe : cfg.vfxColor,
+        maxAge: 0.9,
+        pierce: style === 'arrow_pierce',
+        launchZ: payload.launchZ,
+        hitIds: new Set<number>(),
+      });
+    } else if (style === 'arrow_fan2') {
+      // 三月七冲刺后撤双冰箭
+      for (const vyOff of [-22, 22]) {
+        this.spawnProjectile({
+          fromPlayer: true,
+          worldX: p.worldX + p.facing * 18,
+          worldY: p.worldY,
+          worldZ: p.worldZ + 36,
+          vx: p.facing * 330,
+          vy: vyOff,
+          vz: 0,
+          gravity: 0,
+          damage: Math.round(baseDmg * 0.72),
+          toughnessDmg: 10,
+          poiseWeight: 1,
+          color: 0x7dd3fc,
+          maxAge: 0.8,
+          applySlow: true,
+        });
+      }
+    } else if (style === 'arrow_fan3_down') {
+      // 三月七空中 S+J：斜下 45° 齐射 3 支减速冰箭雨
+      for (const spread of [-1, 0, 1]) {
+        this.spawnProjectile({
+          fromPlayer: true,
+          worldX: p.worldX + p.facing * 16,
+          worldY: p.worldY + spread * 10,
+          worldZ: Math.max(18, p.worldZ + 28),
+          vx: p.facing * (250 + spread * 40),
+          vy: spread * 24,
+          vz: -210,
+          gravity: 220,
+          damage: Math.round(baseDmg * 0.6),
+          toughnessDmg: 12,
+          poiseWeight: 1,
+          color: 0x7dd3fc,
+          maxAge: 0.75,
+          applySlow: true,
+        });
+      }
+    } else if (style === 'grenade' || style === 'grenade_heavy' || style === 'grenade_drop') {
+      // 娜塔莎抛物线爆破榴弹（落地或命中触发范围爆炸）
+      const isDrop = style === 'grenade_drop';
+      const isHeavy = style === 'grenade_heavy' || isDrop;
+      this.spawnProjectile({
+        fromPlayer: true,
+        worldX: p.worldX + p.facing * (isDrop ? 8 : 20),
+        worldY: p.worldY,
+        worldZ: p.worldZ + 36,
+        vx: isDrop ? p.facing * 35 : p.facing * (isHeavy ? 255 : 225),
+        vy: 0,
+        vz: isDrop ? -180 : isHeavy ? 150 : 120,
+        gravity: GRAVITY * 0.65,
+        damage: baseDmg,
+        toughnessDmg: payload.toughnessDmg,
+        poiseWeight: payload.poiseWeight,
+        color: isHeavy ? 0xf59e0b : 0xfbbf24,
+        maxAge: 1.1,
+        explosiveRadius: isDrop ? 78 : isHeavy ? 58 : 44,
+        applyWeaken: isDrop,
+        launchZ: isDrop ? 165 : isHeavy ? 115 : 40,
+      });
+    }
+  }
+
+  private detonateGrenade(p: Projectile): void {
+    const radius = p.explosiveRadius ?? 50;
+    this.vfx?.spawnExplosion(p.worldX, p.worldY - Math.max(8, p.worldZ), p.color, radius);
+    AudioManager.playSfx('explode');
+    this.triggerCameraShake(4, radius >= 70 ? 4 : 3);
+
+    for (const crate of this.crates) {
+      if (crate.broken) continue;
+      if (
+        Math.abs(crate.worldY - p.worldY) < 34 &&
+        Math.abs(crate.worldX - p.worldX) <= radius + 16
+      ) {
+        if (crate.hit()) this.onCrateDestroyed(crate);
+      }
+    }
+
+    let hitCount = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.isAlive()) continue;
+      if (Math.abs(enemy.worldY - p.worldY) >= 36) continue;
+      if (Math.abs(enemy.worldX - p.worldX) > radius + enemy.hurtWidth * 0.5) continue;
+
+      if (p.applyWeaken) enemy.applyStatus('weaken', 4.5);
+      this.applyPlayerHitToEnemy(enemy, {
+        kind: 'basic3',
+        rangeX: radius,
+        offsetX: 0,
+        damageMult: p.damage / Math.max(1, this.player?.config.atk ?? 100),
+        toughnessDmg: p.toughnessDmg,
+        knockbackX: 46,
+        launchZ: p.launchZ ?? 75,
+        hitstopTier: radius >= 70 ? 'impact' : 'heavy',
+        poiseWeight: p.poiseWeight,
+        causesGroundBounce: radius >= 55,
+      });
+      hitCount += 1;
+    }
+
+    if (hitCount > 0) {
+      this.hitstopTimer = Math.max(this.hitstopTimer, radius >= 70 ? HITSTOP_IMPACT : HITSTOP_HEAVY);
+      this.gainTeamEnergy(6 * hitCount);
+    }
+  }
+
+  private onCrateDestroyed(crate: CrateEntity): void {
+    if (crate.kind === 'med_crate') {
+      for (const m of this.squad) {
+        if (m.alive) m.hp = Math.min(m.maxHp, m.hp + Math.round(m.maxHp * 0.3));
+      }
+      this.vfx?.spawnText(crate.worldX, crate.worldY - 38, '急救补给 +30% HP', '#34D399', 11);
+      useGameUIStore.getState().pushCallout('破坏补给箱 · 全队回复 30% HP', '#34D399');
+    } else {
+      this.sp = Math.min(MAX_SP, this.sp + 2);
+      for (const m of this.squad) {
+        if (m.alive) m.energy = Math.min(MAX_ENERGY, m.energy + 30);
+      }
+      this.vfx?.spawnText(crate.worldX, crate.worldY - 38, '+2 SP / +30 EN', '#F2D18B', 11);
+      useGameUIStore.getState().pushCallout('摧毁地髓罐 · SP 与能量大增', '#F2D18B');
+    }
+  }
+
+  private applyPlayerHitToEnemy(enemy: EnemyEntity, payload: AttackEventPayload): boolean {
+    if (!this.player) return false;
+    const cfg = this.player.config;
+    const isCrit = payload.isCritGuaranteed || Math.random() < 0.24;
+
+    let extraMult = 1.0;
+    if (payload.kind === 'ultimate' && cfg.id === 'danheng' && enemy.slowTimer > 0) {
+      extraMult = 1.6;
+    }
+
+    const rawDamage = Math.round(cfg.atk * payload.damageMult * extraMult * (isCrit ? 1.5 : 1.0));
+    const knockDir = enemy.worldX >= this.player.worldX ? 1 : -1;
+    const fromFront = (this.player.worldX - enemy.worldX) * enemy.facing > 0;
+    const isHeavy =
+      payload.hitstopTier !== 'light' ||
+      payload.kind === 'basic3' ||
+      payload.kind === 'launcher' ||
+      payload.kind === 'air_slam' ||
+      payload.kind === 'skill1' ||
+      payload.kind === 'skill2' ||
+      payload.kind === 'ultimate';
+
+    this.combo += 1;
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+    this.comboResetTimer = 3.0;
+
+    const shakeAmp =
+      payload.hitstopTier === 'impact' || isCrit
+        ? 5.0
+        : payload.hitstopTier === 'heavy'
+          ? 3.6
+          : 2.2;
+
+    const result = enemy.applyDamage(
+      rawDamage,
+      payload.toughnessDmg,
+      knockDir * payload.knockbackX,
+      payload.launchZ,
+      {
+        fromFront,
+        isHeavy,
+        poiseWeight: payload.poiseWeight,
+        comboCount: this.combo,
+        causesGroundBounce: payload.causesGroundBounce,
+        shakeAmp,
+      }
+    );
+
+    if (cfg.id === 'danheng' && payload.kind === 'skill1') {
+      enemy.applyStatus('slow', 4.5);
+    } else if (cfg.id === 'march7th' && payload.kind === 'skill2') {
+      enemy.applyStatus('slow', 3.5);
+    } else if (cfg.id === 'march7th' && payload.kind === 'ultimate') {
+      enemy.applyStatus('frozen', 2.5);
+    } else if (cfg.id === 'natasha' && payload.kind === 'skill1') {
+      enemy.applyStatus('weaken', 5.0);
+    }
+
+    const impactX = (this.player.worldX + enemy.worldX) * 0.5;
+    const impactY = enemy.worldY - enemy.worldZ - Math.round(enemy.hurtHeight * 0.55);
+    this.vfx?.spawnHitSpark(impactX, impactY, cfg.vfxColor, isCrit || payload.hitstopTier === 'impact');
+
+    if (result.blockedFront) {
+      this.vfx?.spawnText(
+        enemy.worldX,
+        enemy.worldY - enemy.hurtHeight - 10,
+        `BLOCK ${result.actualDamage}`,
+        '#94A3B8',
+        10
+      );
+      AudioManager.playSfx('guard');
+    } else {
+      this.vfx?.spawnText(
+        enemy.worldX,
+        enemy.worldY - enemy.worldZ - enemy.hurtHeight - 8,
+        isCrit ? `${result.actualDamage}!` : `${result.actualDamage}`,
+        isCrit ? '#F2D18B' : '#FFFFFF',
+        isCrit ? 15 : 12
+      );
+      if (isCrit) {
+        AudioManager.playSfx('crit');
+      } else if (isHeavy) {
+        AudioManager.playSfx('hit_heavy');
+      } else {
+        AudioManager.playSfx('hit');
+      }
+    }
+
+    if (isCrit || payload.hitstopTier === 'impact') {
+      this.triggerCameraShake(5, 4);
+    } else if (payload.hitstopTier === 'heavy') {
+      this.triggerCameraShake(3, 2.5);
+    }
+
+    // 敌人受击打断 / 连续攻击破霸体 / 精力耗尽或高连段进入 WEAK 反馈
+    if (result.triggeredWeak) {
+      AudioManager.playSfx('break');
+      this.hitstopTimer = Math.max(this.hitstopTimer, HITSTOP_IMPACT);
+      this.vfx?.spawnBreakBurst(enemy.worldX, enemy.worldY - enemy.hurtHeight * 0.5);
+      this.vfx?.spawnText(enemy.worldX, enemy.worldY - enemy.hurtHeight - 26, 'WEAK!', '#F2D18B', 16);
+      this.triggerCameraShake(6, 5);
+      useGameUIStore.getState().pushCallout('WEAK! 虚弱瘫痪 1.5x 易伤', '#F2D18B');
+    } else if (result.staggered) {
+      AudioManager.playSfx('stagger');
+      this.hitstopTimer = Math.max(this.hitstopTimer, HITSTOP_HEAVY);
+      this.vfx?.spawnText(enemy.worldX, enemy.worldY - enemy.hurtHeight - 24, 'STAGGER!', '#48B8B0', 13);
+      this.triggerCameraShake(4, 3.5);
+    } else if (result.interrupted) {
+      this.vfx?.spawnText(enemy.worldX, enemy.worldY - enemy.hurtHeight - 22, 'INTERRUPT!', '#48E5C2', 11);
+    }
+
+    if (result.killed) {
+      this.gainTeamEnergy(15);
+    }
+    return result.killed;
+  }
+
+  private resolveEnemyAttack(ev: EnemyAttackEvent): void {
+    if (!this.player) return;
+    const { enemy, kind, damage, rangeX } = ev;
+    const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
+
+    if (kind === 'summon_guards') {
+      useGameUIStore.getState().pushCallout('银鬃尉官吹哨召唤铁卫援军！', '#F2D18B');
+      AudioManager.playSfx('skill');
+      for (const offset of [-110, 110]) {
+        const guard = new EnemyEntity(
+          this.enemyIdCounter++,
+          'silvermane_guard',
+          Math.max(this.cameraX + 40, Math.min(this.stage.worldWidth - 40, enemy.worldX + offset)),
+          enemy.worldY + (offset > 0 ? 18 : -18),
+          levelScale
+        );
+        guard.setGroundBounceCallback((b) => this.handleEnemyGroundBounce(b));
+        this.enemies.push(guard);
+        this.entityLayer.addChild(guard.container);
+      }
+      return;
+    }
+
+    if (kind === 'summon_pillars') {
+      useGameUIStore.getState().pushCallout('可可利亚召唤无尽寒冬冰柱 · 优先击碎！', '#7DD3FC');
+      AudioManager.playSfx('skill');
+      const positions = [
+        { x: enemy.worldX - 130, y: 274 },
+        { x: enemy.worldX - 90, y: 350 },
+      ];
+      for (const pos of positions) {
+        const pillar = new EnemyEntity(
+          this.enemyIdCounter++,
+          'ice_pillar',
+          Math.max(this.cameraX + 60, pos.x),
+          pos.y,
+          levelScale
+        );
+        this.enemies.push(pillar);
+        this.entityLayer.addChild(pillar.container);
+      }
+      return;
+    }
+
+    if (kind === 'summon_hand') {
+      if (this.trappedHand && this.trappedHand.isAlive()) return;
+      const hand = new EnemyEntity(
+        this.enemyIdCounter++,
+        'svarog_hand',
+        this.player.worldX,
+        this.player.worldY,
+        levelScale
+      );
+      this.enemies.push(hand);
+      this.entityLayer.addChild(hand.container);
+      this.trappedHand = hand;
+      this.trappedCharacterId = this.getActiveMember().id;
+      this.trapEscapeProgress = 0;
+      this.trapDamageTick = 0;
+      AudioManager.playSfx('hurt');
+      useGameUIStore
+        .getState()
+        .pushCallout('被机械臂抓捕！狂按方向键挣脱或 Q/E 切人打爆！', '#E65353');
+      return;
+    }
+
+    if (kind === 'missile_barrage') {
+      const baseX = this.player.worldX;
+      const baseY = this.player.worldY;
+      const targets = [
+        { x: baseX, y: baseY },
+        { x: baseX + 75, y: Math.max(WALK_MIN_Y + 10, baseY - 32) },
+        { x: baseX - 70, y: Math.min(WALK_MAX_Y - 10, baseY + 30) },
+      ];
+      for (const t of targets) {
+        this.spawnHazardCircle(
+          t.x,
+          t.y,
+          36,
+          0.95,
+          damage,
+          enemy.type === 'boss_cocolia' ? 0x38bdf8 : 0xe65353
+        );
+      }
+      return;
+    }
+
+    if (kind === 'genesis_blast') {
+      this.vfx?.spawnGenesisBlast(this.player.worldX);
+      this.triggerCameraShake(8, 6);
+      AudioManager.playSfx('break');
+      useGameUIStore.getState().pushCallout('创世绝响爆发！', '#E65353');
+      this.applyEnemyHitToPlayer(damage, enemy.facing, enemy);
+      return;
+    }
+
+    if (kind === 'projectile') {
+      this.spawnProjectile({
+        fromPlayer: false,
+        worldX: enemy.worldX + enemy.facing * 18,
+        worldY: enemy.worldY,
+        worldZ: enemy.isFlying ? 32 : 28,
+        vx: enemy.facing * 205,
+        vy: 0,
+        vz: 0,
+        gravity: 0,
+        damage,
+        toughnessDmg: 0,
+        poiseWeight: 0,
+        color: enemy.type === 'automaton_beetle' ? 0xf59e0b : 0x7dd3fc,
+        maxAge: 1.5,
+        ownerEnemy: enemy,
+      });
+      return;
+    }
+
+    const depthDiff = Math.abs(enemy.worldY - this.player.worldY);
+    if (depthDiff >= HIT_DEPTH_TOLERANCE + 4) return;
+
+    const dx = (this.player.worldX - enemy.worldX) * enemy.facing;
+    if (dx < -10 || dx > rangeX) return;
+
+    if (kind === 'beam' && this.player.worldZ > 26) return;
+
+    this.applyEnemyHitToPlayer(damage, enemy.facing, enemy);
+  }
+
+  private releaseFromTrap(escapedByStruggle: boolean): void {
+    if (this.trappedHand && this.trappedHand.isAlive() && escapedByStruggle) {
+      this.trappedHand.applyDamage(99999, 0, 0, 0);
+    }
+    this.trappedHand = null;
+    this.trappedCharacterId = null;
+    this.trapEscapeProgress = 0;
+    if (this.player) {
+      this.player.worldZ = 0;
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, '挣脱成功!', '#48B8B0', 12);
+    }
+    AudioManager.playSfx('parry');
+  }
+
+  private spawnGroundZone(
+    kind: 'frost_trap' | 'heal_beacon',
+    worldX: number,
+    worldY: number,
+    radius: number,
+    duration: number
+  ): void {
+    const gfx = new Graphics();
+    const color = kind === 'frost_trap' ? 0x7dd3fc : 0x34d399;
+    gfx.ellipse(0, 0, radius, radius * 0.36).fill({ color, alpha: 0.22 });
+    gfx.ellipse(0, 0, radius, radius * 0.36).stroke({ color, width: 2, alpha: 0.85 });
+    gfx.position.set(Math.round(worldX), Math.round(worldY));
+    this.groundEffectLayer.addChild(gfx);
+
+    this.groundZones.push({
+      kind,
+      worldX,
+      worldY,
+      radius,
+      remaining: duration,
+      tickTimer: 0,
+      gfx,
+    });
+  }
+
+  private updateGroundZones(dt: number): void {
+    for (let i = this.groundZones.length - 1; i >= 0; i -= 1) {
+      const z = this.groundZones[i];
+      z.remaining -= dt;
+      z.tickTimer += dt;
+      z.gfx.alpha = z.remaining < 1 ? z.remaining : 1;
+
+      if (z.kind === 'frost_trap') {
+        for (const enemy of this.enemies) {
+          if (!enemy.isAlive() || enemy.frozenTimer > 0) continue;
+          const dx = Math.abs(enemy.worldX - z.worldX);
+          const dy = Math.abs(enemy.worldY - z.worldY);
+          if (dx <= z.radius && dy <= 24) {
+            enemy.applyStatus('frozen', 2.0);
+            this.vfx?.spawnText(enemy.worldX, enemy.worldY - enemy.hurtHeight - 10, 'FROZEN!', '#7DD3FC', 11);
+            z.remaining = 0;
+            break;
+          }
+        }
+      } else if (z.kind === 'heal_beacon' && z.tickTimer >= 0.75 && this.player) {
+        z.tickTimer = 0;
+        const dx = Math.abs(this.player.worldX - z.worldX);
+        const dy = Math.abs(this.player.worldY - z.worldY);
+        if (dx <= z.radius + 14 && dy <= 30) {
+          const active = this.getActiveMember();
+          const heal = Math.round(active.maxHp * 0.08);
+          active.hp = Math.min(active.maxHp, active.hp + heal);
+          this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `+${heal}`, '#34D399', 10);
+        }
+      }
+
+      if (z.remaining <= 0) {
+        this.groundEffectLayer.removeChild(z.gfx);
+        z.gfx.destroy();
+        this.groundZones.splice(i, 1);
+      }
+    }
+  }
+
+  private spawnHazardCircle(
+    worldX: number,
+    worldY: number,
+    radius: number,
+    detonateTime: number,
+    damage: number,
+    color: number
+  ): void {
+    const gfx = new Graphics();
+    gfx.position.set(Math.round(worldX), Math.round(worldY));
+    this.groundEffectLayer.addChild(gfx);
+    this.hazards.push({
+      worldX,
+      worldY,
+      radius,
+      age: 0,
+      detonateTime,
+      damage,
+      color,
+      gfx,
+    });
+  }
+
+  private updateHazards(dt: number): void {
+    for (let i = this.hazards.length - 1; i >= 0; i -= 1) {
+      const h = this.hazards[i];
+      h.age += dt;
+      const p = Math.min(1, h.age / h.detonateTime);
+      h.gfx.clear();
+      h.gfx.ellipse(0, 0, h.radius, h.radius * 0.38).stroke({ color: h.color, width: 2, alpha: 0.9 });
+      h.gfx
+        .ellipse(0, 0, h.radius * p, h.radius * 0.38 * p)
+        .fill({ color: h.color, alpha: 0.32 });
+
+      if (h.age >= h.detonateTime) {
+        this.vfx?.spawnExplosion(h.worldX, h.worldY - 10, h.color, h.radius);
+        AudioManager.playSfx('explode');
+        if (this.player && this.player.state !== 'DEAD') {
+          const dx = Math.abs(this.player.worldX - h.worldX);
+          const dy = Math.abs(this.player.worldY - h.worldY);
+          if (dx <= h.radius && dy <= 24 && this.player.worldZ < 28) {
+            this.applyEnemyHitToPlayer(h.damage, 1);
+          }
+        }
+        this.groundEffectLayer.removeChild(h.gfx);
+        h.gfx.destroy();
+        this.hazards.splice(i, 1);
+      }
+    }
+  }
+
+  private clearGroundZonesAndHazards(): void {
+    for (const z of this.groundZones) {
+      this.groundEffectLayer.removeChild(z.gfx);
+      z.gfx.destroy();
+    }
+    this.groundZones = [];
+    for (const h of this.hazards) {
+      this.groundEffectLayer.removeChild(h.gfx);
+      h.gfx.destroy();
+    }
+    this.hazards = [];
+  }
+
+  private applyDirectDamageToActive(amount: number, label: string): void {
+    const store = useGameUIStore.getState();
+    if (store.devFlags.godMode || this.battleFinished) return;
+    const member = this.getActiveMember();
+    member.hp = Math.max(0, member.hp - amount);
+    if (this.player) {
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `${label} -${amount}`, '#E65353', 10);
+    }
+    if (member.hp <= 0) this.handleActiveMemberDeath();
+  }
+
+  private applyEnemyHitToPlayer(
+    damage: number,
+    hitDir: number,
+    attacker?: EnemyEntity
+  ): void {
+    if (!this.player || this.battleFinished) return;
+    const store = useGameUIStore.getState();
+
+    if (this.player.isInParryWindow()) {
+      this.player.triggerParrySuccess();
+      AudioManager.playSfx('parry');
+      this.hitstopTimer = HITSTOP_IMPACT;
+      this.triggerCameraShake(5, 4);
+      this.gainTeamEnergy(25);
+      this.vfx?.spawnParryRing(this.player.worldX + this.player.facing * 16, this.player.worldY - 40);
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 92, 'PARRY!', '#F2D18B', 15);
+      store.pushCallout('精准弹反 PARRY!', '#F2D18B');
+
+      if (attacker && attacker.isAlive()) {
+        const res = attacker.applyDamage(Math.round(this.player.config.atk * 0.9), 54, -hitDir * 48, 0, {
+          isHeavy: true,
+          poiseWeight: 3,
+          shakeAmp: 5,
+        });
+        if (res.triggeredWeak) {
+          AudioManager.playSfx('break');
+          this.vfx?.spawnBreakBurst(attacker.worldX, attacker.worldY - attacker.hurtHeight * 0.5);
+          this.vfx?.spawnText(attacker.worldX, attacker.worldY - attacker.hurtHeight - 24, 'WEAK!', '#F2D18B', 16);
+        }
+      }
+      return;
+    }
+
+    if (this.player.isInvulnerable()) return;
+
+    let finalDamage = damage;
+    if (this.player.isGuarding()) {
+      finalDamage = Math.max(1, Math.round(damage * (1 - GUARD_DAMAGE_REDUCTION)));
+      AudioManager.playSfx('guard');
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `GUARD -${finalDamage}`, '#48B8B0', 10);
+      this.gainTeamEnergy(10);
+    } else {
+      AudioManager.playSfx('hurt');
+      this.player.triggerHurt(hitDir * 55);
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `-${finalDamage}`, '#E65353', 12);
+      this.gainTeamEnergy(10);
+      this.triggerCameraShake(3, 2.5);
+    }
+
+    if (store.devFlags.godMode) return;
+
+    const member = this.getActiveMember();
+    if (member.shield > 0) {
+      const absorbed = Math.min(member.shield, finalDamage);
+      member.shield -= absorbed;
+      finalDamage -= absorbed;
+      if (attacker && attacker.isAlive() && this.player.characterId === 'march7th') {
+        attacker.applyStatus('slow', 3.0);
+        attacker.applyDamage(Math.round(this.player.config.atk * 0.45), 10, -hitDir * 16, 0);
+      }
+    }
+
+    member.hp = Math.max(0, member.hp - finalDamage);
+    if (member.hp <= 0) this.handleActiveMemberDeath();
+  }
+
+  private handleActiveMemberDeath(): void {
+    const member = this.getActiveMember();
+    member.alive = false;
+    const nextAlive = this.squad.findIndex((m) => m.alive);
+    if (nextAlive !== -1) {
+      this.performSwitchToIndex(nextAlive);
+    } else if (this.player) {
+      this.player.state = 'DEAD';
+      this.battleFinished = true;
+      this.syncHudToStore(true);
+      useGameUIStore.getState().setModal('DEFEAT');
+    }
+  }
+
+  private spawnProjectile(config: Omit<Projectile, 'gfx' | 'age'>): void {
+    if (!this.projectilePool) return;
+    const gfx = this.projectilePool.acquire();
+    gfx.clear();
+    const isGrenade = (config.explosiveRadius ?? 0) > 0;
+    if (isGrenade) {
+      gfx.circle(0, 0, 5).fill(config.color);
+      gfx.circle(0, 0, 2.5).fill(0xffffff);
+    } else {
+      gfx.rect(-8, -3, 16, 6).fill(config.color);
+      gfx.rect(-4, -2, 8, 4).fill(0xffffff);
+    }
+    gfx.visible = true;
+    gfx.position.set(Math.round(config.worldX), Math.round(config.worldY - config.worldZ));
+    gfx.zIndex = Math.round(config.worldY);
+
+    this.projectiles.push({
+      ...config,
+      gfx,
+      age: 0,
+    });
+  }
+
+  private updateProjectiles(dt: number): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
+      const p = this.projectiles[i];
+      p.age += dt;
+      p.worldX += p.vx * dt;
+      p.worldY += p.vy * dt;
+      if (p.gravity !== 0) {
+        p.vz -= p.gravity * dt;
+      }
+      p.worldZ += p.vz * dt;
+      p.gfx.position.set(Math.round(p.worldX), Math.round(p.worldY - Math.max(0, p.worldZ)));
+      p.gfx.zIndex = Math.round(p.worldY);
+
+      // 抛物线榴弹落地爆炸
+      if (p.explosiveRadius && p.worldZ <= 0) {
+        p.worldZ = 0;
+        this.detonateGrenade(p);
+        this.projectilePool?.release(p.gfx);
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      // 普通斜下冰箭触地消失
+      if (!p.explosiveRadius && p.worldZ <= 0) {
+        this.vfx?.spawnHitParticles(p.worldX, p.worldY, p.color, 4, false);
+        this.projectilePool?.release(p.gfx);
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      let destroyProjectile = false;
+      if (p.fromPlayer) {
+        for (const crate of this.crates) {
+          if (crate.broken) continue;
+          if (
+            Math.abs(p.worldY - crate.worldY) < HIT_DEPTH_TOLERANCE + 6 &&
+            Math.abs(p.worldX - crate.worldX) < 20
+          ) {
+            if (p.explosiveRadius) {
+              this.detonateGrenade(p);
+              destroyProjectile = true;
+            } else {
+              if (crate.hit()) this.onCrateDestroyed(crate);
+              destroyProjectile = !p.pierce;
+            }
+            break;
+          }
+        }
+        if (!destroyProjectile) {
+          for (const enemy of this.enemies) {
+            if (!enemy.isAlive()) continue;
+            if (p.hitIds?.has(enemy.id)) continue;
+            if (Math.abs(p.worldY - enemy.worldY) >= HIT_DEPTH_TOLERANCE + 4) continue;
+            if (Math.abs(p.worldX - enemy.worldX) <= enemy.hurtWidth * 0.5 + 10) {
+              if (p.explosiveRadius) {
+                this.detonateGrenade(p);
+                destroyProjectile = true;
+                break;
+              }
+              if (p.applySlow) enemy.applyStatus('slow', 3.0);
+              this.applyPlayerHitToEnemy(enemy, {
+                kind: p.pierce ? 'basic3' : 'basic1',
+                rangeX: 24,
+                offsetX: 0,
+                damageMult: p.damage / Math.max(1, this.player?.config.atk ?? 100),
+                toughnessDmg: p.toughnessDmg,
+                knockbackX: p.pierce ? 32 : 18,
+                launchZ: p.launchZ ?? 0,
+                hitstopTier: p.pierce ? 'heavy' : 'light',
+                poiseWeight: p.poiseWeight,
+              });
+              this.hitstopTimer = Math.max(
+                this.hitstopTimer,
+                p.pierce ? HITSTOP_HEAVY * 0.7 : HITSTOP_LIGHT * 0.65
+              );
+              this.gainTeamEnergy(5);
+              this.basicHitCounterForSp += 1;
+              if (this.basicHitCounterForSp >= 3) {
+                this.basicHitCounterForSp -= 3;
+                if (this.sp < MAX_SP) this.sp += 1;
+              }
+              if (p.pierce && p.hitIds) {
+                p.hitIds.add(enemy.id);
+              } else {
+                destroyProjectile = true;
+                break;
+              }
+            }
+          }
+        }
+      } else if (this.player && this.player.state !== 'DEAD') {
+        if (
+          Math.abs(p.worldY - this.player.worldY) < HIT_DEPTH_TOLERANCE &&
+          Math.abs(p.worldX - this.player.worldX) < 18 &&
+          this.player.worldZ < 44
+        ) {
+          this.applyEnemyHitToPlayer(p.damage, Math.sign(p.vx) || 1, p.ownerEnemy);
+          destroyProjectile = true;
+        }
+      }
+
+      if (destroyProjectile || p.age >= p.maxAge) {
+        this.projectilePool?.release(p.gfx);
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  private clearProjectiles(): void {
+    while (this.projectiles.length > 0) {
+      const p = this.projectiles.pop()!;
+      this.projectilePool?.release(p.gfx);
+    }
+  }
+
+  private updateWaveProgression(): void {
+    if (this.battleFinished || !this.player) return;
+
+    const aliveEnemies = this.enemies.filter((e) => e.isAlive()).length;
+
+    if (this.waveSpawned && !this.waveCleared && aliveEnemies === 0) {
+      this.waveCleared = true;
+      AudioManager.playSfx('wave_clear');
+
+      if (this.waveIndex >= this.stage.waves.length - 1) {
+        this.battleFinished = true;
+        this.syncHudToStore(true);
+        useGameUIStore.getState().setModal('VICTORY');
+        return;
+      }
+    }
+
+    if (this.waveCleared && this.waveIndex < this.stage.waves.length - 1) {
+      const nextWave = this.stage.waves[this.waveIndex + 1];
+      if (this.player.worldX >= nextWave.triggerX) {
+        this.spawnWave(this.waveIndex + 1);
+      }
+    }
+  }
+
+  private triggerCameraShake(frames: number, intensity = 3): void {
+    this.shakeFrames = Math.max(this.shakeFrames, frames);
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+  }
+
+  private updateCamera(minBoundX: number, maxBoundX: number): void {
+    if (!this.player) return;
+
+    // 水平平滑跟随
+    const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
+    const minCamX = Math.max(0, minBoundX);
+    const maxCamX = Math.max(minCamX, maxBoundX - this.viewportWidth);
+    const clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
+    this.cameraX += (clampedX - this.cameraX) * 0.14;
+
+    // 垂直平滑跟随（向下走到边缘时地图向下滚，向上走或跳高时向上滚）
+    const yRatio = (this.player.worldY - WALK_MIN_Y) / Math.max(1, WALK_MAX_Y - WALK_MIN_Y);
+    const desiredCamY = Math.max(
+      0,
+      Math.min(MAX_CAMERA_Y, yRatio * MAX_CAMERA_Y - this.player.worldZ * 0.22)
+    );
+    this.cameraY += (desiredCamY - this.cameraY) * 0.12;
+
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeFrames > 0) {
+      this.shakeFrames -= 1;
+      shakeX = Math.round((Math.random() * 2 - 1) * this.shakeIntensity);
+      shakeY = Math.round((Math.random() * 2 - 1) * this.shakeIntensity);
+    }
+
+    this.worldContainer.x = Math.round(-this.cameraX) + shakeX;
+    this.worldContainer.y = Math.round(-this.cameraY) + shakeY;
+  }
+
+  private drawDebugWalkBounds(show: boolean, minX: number, maxX: number): void {
+    this.debugBoundsGfx.clear();
+    if (!show) return;
+    this.debugBoundsGfx
+      .rect(minX, WALK_MIN_Y, maxX - minX, WALK_MAX_Y - WALK_MIN_Y)
+      .stroke({ color: 0xf2d18b, width: 1, alpha: 0.9 });
+  }
+
+  private buildBossHud(): BossHudState | null {
+    const boss = this.enemies.find((e) => e.isBoss && e.isAlive());
+    if (!boss) return null;
+    return {
+      name: boss.displayName,
+      hp: boss.hp,
+      maxHp: boss.maxHp,
+      bars: boss.bossBars,
+      toughness: boss.toughness,
+      maxToughness: boss.maxToughness,
+      isBroken: boss.state === 'BREAK',
+      isCharging: boss.isCharging(),
+      chargeLabel: boss.chargeLabel,
+      chargeProgress: boss.getChargeProgress(),
+      phase: boss.bossPhase,
+      shieldedByPillars: boss.shieldedByPillars,
+    };
+  }
+
+  private syncHudToStore(force: boolean): void {
+    const store = useGameUIStore.getState();
+    if (!force && store.screen !== 'BATTLE') return;
+    const active = this.getActiveMember();
+    const trapped =
+      this.trappedHand !== null &&
+      this.trappedHand.isAlive() &&
+      this.trappedCharacterId === active.id;
+
+    store.syncBattleHud({
+      currentCharacter: active.id,
+      activeSquad: this.squad.map((m) => ({
+        ...m,
+        hp: Math.round(m.hp),
+        energy: Math.round(m.energy),
+      })),
+      battleItems: this.battleItems.map((s) => ({ ...s })),
+      sp: this.sp,
+      waveIndex: this.waveIndex + 1,
+      totalWaves: this.stage.waves.length,
+      showGoPrompt: this.waveCleared && this.waveIndex < this.stage.waves.length - 1,
+      combo: this.combo,
+      maxCombo: this.maxCombo,
+      battleElapsedSec: this.battleElapsedSec,
+      bossHud: this.buildBossHud(),
+      trappedPrompt: trapped ? { active: true, progress: this.trapEscapeProgress } : null,
+    });
+  }
+
+  private updateDebugGlobal(): void {
+    const store = useGameUIStore.getState();
+    const active = this.getActiveMember();
+    const activeEnemies = this.enemies.filter((e) => e.isAlive()).length;
+
+    window.__GAME_DEBUG__ = Object.freeze({
+      screen: store.screen,
+      modal: store.modal,
+      playerPos: {
+        x: Math.round(this.player?.worldX ?? 0),
+        y: Math.round(this.player?.worldY ?? 0),
+        z: Math.round(this.player?.worldZ ?? 0),
+      },
+      playerState: this.player?.state ?? 'NONE',
+      currentCharacter: active?.id ?? 'trailblazer',
+      activeSquad: this.squad.map((m) => ({
+        ...m,
+        hp: Math.round(m.hp),
+        energy: Math.round(m.energy),
+      })),
+      sp: this.sp,
+      energy: Math.round(active?.energy ?? 0),
+      waveIndex: this.waveIndex + 1,
+      totalWaves: this.stage.waves.length,
+      waveCleared: this.waveCleared,
+      fps: this.fps,
+      activeEnemies,
+      combo: this.combo,
+      isSystemPaused: this.isSystemPaused,
+      worldTimeScale: this.worldTimeScale,
+      trappedByHand: this.trappedHand !== null && this.trappedHand.isAlive(),
+    });
+  }
+}

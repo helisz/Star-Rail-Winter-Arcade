@@ -1,0 +1,168 @@
+export type ScreenState = 'BOOT' | 'TITLE' | 'STAGE_MAP' | 'ARMORY' | 'GACHA' | 'BATTLE';
+
+export type ModalState = 'NONE' | 'PAUSE' | 'VICTORY' | 'DEFEAT' | 'DEV_TOOLS';
+
+export type CharacterId = 'trailblazer' | 'danheng' | 'march7th' | 'natasha';
+
+export type InputAction =
+  | 'ATTACK'
+  | 'JUMP'
+  | 'SKILL'
+  | 'ULTIMATE'
+  | 'DASH'
+  | 'GUARD'
+  | 'SWITCH_PREV'
+  | 'SWITCH_NEXT';
+
+export type EnemyType =
+  | 'everwinter_shade'
+  | 'frostspawn'
+  | 'elite_frostspawn'
+  | 'silvermane_guard'
+  | 'automaton_hound'
+  | 'silvermane_lieutenant'
+  | 'automaton_beetle'
+  | 'automaton_grizzly'
+  | 'boss_svarog'
+  | 'svarog_hand'
+  | 'boss_cocolia'
+  | 'ice_pillar';
+
+export type BattleItemId = 'heal_spray' | 'thaw_agent' | 'energy_drink';
+
+export interface BattleItemConfig {
+  id: BattleItemId;
+  name: string;
+  shortName: string;
+  description: string;
+  color: string;
+}
+
+export interface BattleItemSlot {
+  id: BattleItemId;
+  count: number;
+}
+
+export interface CharacterConfig {
+  id: CharacterId;
+  name: string;
+  title: string;
+  weaponType: string;
+  element: 'physical' | 'wind' | 'ice';
+  maxHp: number;
+  atk: number;
+  speed: number;
+  primaryColor: number;
+  secondaryColor: number;
+  accentColor: number;
+  vfxColor: number;
+  hexPrimary: string;
+  hexAccent: string;
+  skill1Name: string;
+  skill2Name: string;
+  ultimateName: string;
+  ultimateQuote: string;
+  isRanged?: boolean;
+}
+
+export interface SquadMemberState {
+  id: CharacterId;
+  name: string;
+  hp: number;
+  maxHp: number;
+  energy: number; // 0..100
+  alive: boolean;
+  shield: number;
+  isFrozen?: boolean;
+}
+
+export interface BossHudState {
+  name: string;
+  hp: number;
+  maxHp: number;
+  bars: number;
+  toughness: number;
+  maxToughness: number;
+  isBroken: boolean;
+  isCharging: boolean;
+  chargeLabel?: string;
+  chargeProgress: number; // 0..1
+  phase?: number;
+  shieldedByPillars?: boolean;
+}
+
+export interface UltimateCutinState {
+  characterId: CharacterId;
+  characterName: string;
+  ultimateName: string;
+  quote: string;
+  hexAccent: string;
+  hexPrimary: string;
+}
+
+export interface StageWaveEnemyDef {
+  type: EnemyType;
+  xOffset: number;
+  worldY: number;
+}
+
+export interface StageCrateDef {
+  kind: 'med_crate' | 'energy_canister';
+  worldX: number;
+  worldY: number;
+}
+
+export interface StageWaveDef {
+  id: number;
+  lockMinX: number;
+  lockMaxX: number;
+  triggerX: number;
+  enemies: StageWaveEnemyDef[];
+  crates?: StageCrateDef[];
+  isBossWave?: boolean;
+}
+
+export interface StageConfig {
+  id: string;
+  code: string;
+  name: string;
+  subtitle: string;
+  theme: 'snowfield' | 'trench' | 'mine' | 'altar';
+  enemyLevel: number;
+  worldWidth: number;
+  description: string;
+  rewards: string;
+  waves: StageWaveDef[];
+}
+
+export interface DevFlags {
+  godMode: boolean;
+  infiniteResources: boolean;
+  showHitboxes: boolean;
+}
+
+export interface GameDebugSnapshot {
+  screen: ScreenState;
+  modal: ModalState;
+  playerPos: { x: number; y: number; z: number };
+  playerState: string;
+  currentCharacter: CharacterId;
+  activeSquad: SquadMemberState[];
+  sp: number;
+  energy: number;
+  waveIndex: number;
+  totalWaves: number;
+  waveCleared: boolean;
+  fps: number;
+  activeEnemies: number;
+  combo: number;
+  isSystemPaused: boolean;
+  worldTimeScale: number;
+  trappedByHand: boolean;
+}
+
+declare global {
+  interface Window {
+    __GAME_DEBUG__?: GameDebugSnapshot;
+  }
+}

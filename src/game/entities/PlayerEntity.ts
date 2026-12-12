@@ -1,0 +1,1035 @@
+import { Graphics } from 'pixi.js';
+import {
+  AIR_Y_SPEED_RATIO,
+  CHARACTERS,
+  DASH_Y_SPEED_RATIO,
+  JUMP_VELOCITY,
+  PARRY_WINDOW_SECONDS,
+  WALK_MAX_Y,
+  WALK_MIN_Y,
+  WALK_Y_SPEED_RATIO,
+} from '../constants';
+import type { InputSnapshot } from '../InputManager';
+import type { SfxName } from '../AudioManager';
+import type { CharacterConfig, CharacterId } from '../types';
+import { Entity25D } from './Entity25D';
+
+export type PlayerActionState =
+  | 'IDLE'
+  | 'MOVE'
+  | 'JUMP'
+  | 'DASH'
+  | 'GUARD'
+  | 'ATTACK_1'
+  | 'ATTACK_2'
+  | 'ATTACK_3'
+  | 'LAUNCHER'
+  | 'DASH_ATTACK'
+  | 'AIR_ATTACK_1'
+  | 'AIR_ATTACK_2'
+  | 'AIR_ATTACK_3'
+  | 'AIR_SLAM'
+  | 'SKILL_1'
+  | 'SKILL_2'
+  | 'ULTIMATE'
+  | 'HURT'
+  | 'DEAD';
+
+export type AttackKind =
+  | 'basic1'
+  | 'basic2'
+  | 'basic3'
+  | 'launcher'
+  | 'dash_attack'
+  | 'air1'
+  | 'air2'
+  | 'air3'
+  | 'air_slam'
+  | 'skill1'
+  | 'skill2'
+  | 'ultimate';
+
+export type HitstopTier = 'light' | 'heavy' | 'impact';
+
+export interface AttackEventPayload {
+  kind: AttackKind;
+  rangeX: number;
+  offsetX: number;
+  damageMult: number;
+  toughnessDmg: number;
+  knockbackX: number;
+  launchZ: number;
+  hitstopTier: HitstopTier;
+  poiseWeight: number; // 对霸体大怪的连续压制权重（轻击 1，重击/挑空/下砸/战技 2）
+  causesGroundBounce?: boolean;
+  isCritGuaranteed?: boolean;
+  isRanged?: boolean;
+  rangedStyle?: 'arrow' | 'arrow_pierce' | 'arrow_fan2' | 'arrow_fan3_down' | 'grenade' | 'grenade_heavy' | 'grenade_drop' | 'ice_spike';
+}
+
+export interface PlayerCallbacks {
+  onHitFrame: (payload: AttackEventPayload) => void;
+  onSlamLand: (payload: AttackEventPayload) => void;
+  onAfterimage: (x: number, y: number, facing: 1 | -1, color: number) => void;
+  onPlaySfx: (name: SfxName) => void;
+  canSpendSp: () => boolean;
+  spendSp: () => void;
+  canUseUltimate: () => boolean;
+  consumeUltimate: () => void;
+  onGainShield: (amount: number) => void;
+  onCallout: (text: string, color?: string) => void;
+}
+
+interface AttackSpec {
+  duration: number;
+  hitFrameTime: number;
+  lungeVx?: number;
+  airStallVz?: number;
+  payload: AttackEventPayload;
+}
+
+type AttackStateKey =
+  | 'ATTACK_1'
+  | 'ATTACK_2'
+  | 'ATTACK_3'
+  | 'LAUNCHER'
+  | 'DASH_ATTACK'
+  | 'AIR_ATTACK_1'
+  | 'AIR_ATTACK_2'
+  | 'AIR_ATTACK_3'
+  | 'AIR_SLAM'
+  | 'SKILL_1'
+  | 'SKILL_2'
+  | 'ULTIMATE';
+
+/**
+ * 按角色与动作状态生成完全差异化的《龙之皇冠》招式参数
+ */
+function getAttackSpec(charId: CharacterId, state: AttackStateKey): AttackSpec {
+  const isDanheng = charId === 'danheng';
+  const isMarch = charId === 'march7th';
+  const isNatasha = charId === 'natasha';
+
+  switch (state) {
+    case 'ATTACK_1':
+      return {
+        duration: isDanheng ? 0.22 : isNatasha ? 0.34 : 0.27,
+        hitFrameTime: isDanheng ? 0.065 : 0.085,
+        lungeVx: isMarch || isNatasha ? 0 : isDanheng ? 52 : 34,
+        payload: {
+          kind: 'basic1',
+          rangeX: isDanheng ? 82 : 68,
+          offsetX: isDanheng ? 40 : 34,
+          damageMult: isDanheng ? 0.88 : 0.92,
+          toughnessDmg: 10,
+          knockbackX: 18,
+          launchZ: 0,
+          hitstopTier: 'light',
+          poiseWeight: 1,
+          isRanged: isMarch || isNatasha,
+          rangedStyle: isMarch ? 'arrow' : isNatasha ? 'grenade' : undefined,
+        },
+      };
+
+    case 'ATTACK_2':
+      return {
+        duration: isDanheng ? 0.25 : isNatasha ? 0.36 : 0.29,
+        hitFrameTime: isDanheng ? 0.08 : 0.1,
+        lungeVx: isMarch || isNatasha ? 0 : isDanheng ? 64 : 44,
+        payload: {
+          kind: 'basic2',
+          rangeX: isDanheng ? 88 : 74,
+          offsetX: isDanheng ? 44 : 38,
+          damageMult: 1.12,
+          toughnessDmg: 13,
+          knockbackX: 26,
+          launchZ: 0,
+          hitstopTier: 'light',
+          poiseWeight: 1,
+          isRanged: isMarch || isNatasha,
+          rangedStyle: isMarch ? 'arrow' : isNatasha ? 'grenade' : undefined,
+        },
+      };
+
+    case 'ATTACK_3':
+      return {
+        duration: isDanheng ? 0.36 : 0.44,
+        hitFrameTime: isDanheng ? 0.12 : 0.16,
+        lungeVx: isMarch ? -45 : isNatasha ? -25 : isDanheng ? 80 : 62,
+        payload: {
+          kind: 'basic3',
+          rangeX: isDanheng ? 102 : 92,
+          offsetX: isDanheng ? 52 : 46,
+          damageMult: isDanheng ? 1.48 : 1.55,
+          toughnessDmg: isMarch ? 18 : 24,
+          knockbackX: 64,
+          launchZ: isMarch ? 80 : 155,
+          hitstopTier: 'heavy',
+          poiseWeight: 2,
+          causesGroundBounce: !isMarch,
+          isRanged: isMarch || isNatasha,
+          rangedStyle: isMarch ? 'arrow_pierce' : isNatasha ? 'grenade_heavy' : undefined,
+        },
+      };
+
+    case 'LAUNCHER':
+      // 上 + 普攻挑空斩：4 角色差异化挑空手段
+      return {
+        duration: isDanheng ? 0.36 : 0.42,
+        hitFrameTime: 0.11,
+        lungeVx: isDanheng ? 78 : isMarch ? 0 : 48,
+        payload: {
+          kind: 'launcher',
+          rangeX: isMarch ? 66 : 82,
+          offsetX: isMarch ? 96 : 40,
+          damageMult: 1.25,
+          toughnessDmg: 22,
+          knockbackX: 24,
+          launchZ: isDanheng ? 255 : charId === 'trailblazer' ? 275 : 240,
+          hitstopTier: 'heavy',
+          poiseWeight: 2,
+          rangedStyle: isMarch ? 'ice_spike' : undefined,
+        },
+      };
+
+    case 'DASH_ATTACK':
+      return {
+        duration: 0.34,
+        hitFrameTime: 0.08,
+        lungeVx: isMarch ? -115 : isDanheng ? 235 : isNatasha ? 95 : 185,
+        payload: {
+          kind: 'dash_attack',
+          rangeX: isDanheng ? 105 : 80,
+          offsetX: isDanheng ? 52 : 38,
+          damageMult: 1.22,
+          toughnessDmg: 18,
+          knockbackX: 54,
+          launchZ: 95,
+          hitstopTier: 'heavy',
+          poiseWeight: 2,
+          isRanged: isMarch || isNatasha,
+          rangedStyle: isMarch ? 'arrow_fan2' : isNatasha ? 'grenade_heavy' : undefined,
+        },
+      };
+
+    case 'AIR_ATTACK_1':
+      return {
+        duration: isDanheng ? 0.22 : 0.28,
+        hitFrameTime: 0.075,
+        airStallVz: isDanheng ? 120 : 95,
+        payload: {
+          kind: 'air1',
+          rangeX: isDanheng ? 82 : 70,
+          offsetX: 36,
+          damageMult: 0.95,
+          toughnessDmg: 12,
+          knockbackX: 18,
+          launchZ: 135,
+          hitstopTier: 'light',
+          poiseWeight: 1,
+          isRanged: isMarch || isNatasha,
+          rangedStyle: isMarch ? 'arrow' : isNatasha ? 'grenade' : undefined,
+        },
+      };
+
+    case 'AIR_ATTACK_2':
+      return {
+        duration: isDanheng ? 0.24 : 0.32,
+        hitFrameTime: 0.085,
+        airStallVz: isDanheng ? 115 : 80,
+        payload: {
+          kind: 'air2',
+          rangeX: isDanheng ? 88 : 76,
+          offsetX: 38,
+          damageMult: 1.2,
+          toughnessDmg: 16,
+          knockbackX: isDanheng ? 22 : 42,
+          launchZ: isDanheng ? 130 : 75,
+          hitstopTier: isDanheng ? 'light' : 'heavy',
+          poiseWeight: isDanheng ? 1 : 2,
+          isRanged: isMarch || isNatasha,
+          rangedStyle: isMarch ? 'arrow_pierce' : isNatasha ? 'grenade_heavy' : undefined,
+        },
+      };
+
+    case 'AIR_ATTACK_3':
+      // 丹恒独有第 3 段空中疾风终结刺
+      return {
+        duration: 0.32,
+        hitFrameTime: 0.1,
+        airStallVz: 70,
+        payload: {
+          kind: 'air3',
+          rangeX: 98,
+          offsetX: 46,
+          damageMult: 1.5,
+          toughnessDmg: 22,
+          knockbackX: 65,
+          launchZ: 60,
+          hitstopTier: 'heavy',
+          poiseWeight: 2,
+          causesGroundBounce: true,
+        },
+      };
+
+    case 'AIR_SLAM':
+      return {
+        duration: isMarch || isNatasha ? 0.34 : 0.85,
+        hitFrameTime: 0.09,
+        payload: {
+          kind: 'air_slam',
+          rangeX: charId === 'trailblazer' ? 148 : isDanheng ? 118 : 126,
+          offsetX: isDanheng ? 24 : 0,
+          damageMult: charId === 'trailblazer' ? 1.85 : 1.65,
+          toughnessDmg: charId === 'trailblazer' ? 38 : 30,
+          knockbackX: 58,
+          launchZ: 175,
+          hitstopTier: 'impact',
+          poiseWeight: 2,
+          causesGroundBounce: true,
+          isRanged: isMarch || isNatasha,
+          rangedStyle: isMarch ? 'arrow_fan3_down' : isNatasha ? 'grenade_drop' : undefined,
+        },
+      };
+
+    case 'SKILL_1':
+      return {
+        duration: 0.44,
+        hitFrameTime: 0.13,
+        lungeVx: isMarch || isNatasha ? 0 : 105,
+        payload: {
+          kind: 'skill1',
+          rangeX: 118,
+          offsetX: 58,
+          damageMult: 2.0,
+          toughnessDmg: 36,
+          knockbackX: 56,
+          launchZ: 125,
+          hitstopTier: 'heavy',
+          poiseWeight: 2,
+        },
+      };
+
+    case 'SKILL_2':
+      return {
+        duration: 0.42,
+        hitFrameTime: 0.12,
+        lungeVx: isMarch || isNatasha ? 0 : 125,
+        payload: {
+          kind: 'skill2',
+          rangeX: 106,
+          offsetX: 50,
+          damageMult: 1.7,
+          toughnessDmg: 30,
+          knockbackX: 44,
+          launchZ: 210,
+          hitstopTier: 'heavy',
+          poiseWeight: 2,
+        },
+      };
+
+    case 'ULTIMATE':
+      return {
+        duration: 0.72,
+        hitFrameTime: 0.28,
+        payload: {
+          kind: 'ultimate',
+          rangeX: 280,
+          offsetX: 80,
+          damageMult: 4.0,
+          toughnessDmg: 78,
+          knockbackX: 88,
+          launchZ: 225,
+          hitstopTier: 'impact',
+          poiseWeight: 4,
+          causesGroundBounce: true,
+          isCritGuaranteed: true,
+        },
+      };
+  }
+}
+
+export class PlayerEntity extends Entity25D {
+  public characterId: CharacterId = 'trailblazer';
+  public config: CharacterConfig = CHARACTERS.trailblazer;
+  public state: PlayerActionState = 'IDLE';
+
+  private stateTimer = 0;
+  private animTime = 0;
+  private hitTriggered = false;
+  private launcherJumpCancelReady = false;
+  private airSlamDiveActive = false;
+
+  // 120ms 预输入缓冲（防止顿帧或收招吃键）
+  private attackBufferTimer = 0;
+  private jumpBufferTimer = 0;
+  private dashBufferTimer = 0;
+
+  private dashCooldown = 0;
+  private dashAfterimageTimer = 0;
+  private invulnTimer = 0;
+  private parryTimer = 0;
+  private hurtFlashTimer = 0;
+  private landSquashTimer = 0;
+
+  private readonly rigGfx = new Graphics();
+  private readonly shieldGfx = new Graphics();
+
+  constructor(initialCharacter: CharacterId) {
+    super();
+    this.characterId = initialCharacter;
+    this.config = CHARACTERS[initialCharacter];
+    // 《龙之皇冠》开阔视野比例：360p 下约 78px -> 540px 舞台约 117px (21.7% 舞台高度)
+    this.hurtWidth = 34;
+    this.hurtHeight = 78;
+    this.shadowRadiusX = 20;
+    this.shadowRadiusY = 7;
+    this.drawShadow();
+    this.rigGfx.scale.set(2.05);
+    this.shieldGfx.scale.set(2.05);
+    this.bodyContainer.addChild(this.rigGfx);
+    this.bodyContainer.addChild(this.shieldGfx);
+    this.redrawRig();
+  }
+
+  public setCharacter(id: CharacterId): void {
+    this.characterId = id;
+    this.config = CHARACTERS[id];
+    this.invulnTimer = Math.max(this.invulnTimer, 0.25);
+    if (this.state === 'HURT' || this.state === 'DEAD') {
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+    }
+    this.airSlamDiveActive = false;
+    this.redrawRig();
+  }
+
+  public isInvulnerable(): boolean {
+    return this.invulnTimer > 0 || this.state === 'DASH' || this.state === 'ULTIMATE';
+  }
+
+  public isGuarding(): boolean {
+    return this.state === 'GUARD';
+  }
+
+  public isInParryWindow(): boolean {
+    return this.state === 'GUARD' && this.parryTimer > 0;
+  }
+
+  public notifyHitConfirmed(): void {
+    if (this.state === 'LAUNCHER') {
+      this.launcherJumpCancelReady = true;
+    }
+  }
+
+  public triggerParrySuccess(): void {
+    this.invulnTimer = 0.35;
+    this.parryTimer = 0;
+    this.state = 'IDLE';
+    this.stateTimer = 0;
+  }
+
+  public triggerHurt(knockbackX: number): void {
+    this.state = 'HURT';
+    this.stateTimer = 0;
+    this.hurtFlashTimer = 0.22;
+    this.invulnTimer = 0.45;
+    this.airSlamDiveActive = false;
+    this.vx = knockbackX;
+    this.vy = 0;
+  }
+
+  public triggerUltimateImmediate(callbacks: PlayerCallbacks): boolean {
+    if (this.state === 'DEAD') return false;
+    if (!callbacks.canUseUltimate()) return false;
+    callbacks.consumeUltimate();
+    this.startAttackState('ULTIMATE');
+    this.invulnTimer = 0.9;
+    callbacks.onPlaySfx('ultimate');
+    callbacks.onCallout(this.config.ultimateName, '#F2D18B');
+    return true;
+  }
+
+  public update(
+    dt: number,
+    input: InputSnapshot,
+    minX: number,
+    maxX: number,
+    callbacks: PlayerCallbacks
+  ): void {
+    this.animTime += dt;
+    if (this.dashCooldown > 0) this.dashCooldown -= dt;
+    if (this.invulnTimer > 0) this.invulnTimer -= dt;
+    if (this.parryTimer > 0) this.parryTimer -= dt;
+    if (this.hurtFlashTimer > 0) this.hurtFlashTimer -= dt;
+    if (this.landSquashTimer > 0) this.landSquashTimer -= dt;
+
+    // 120ms 预输入缓冲更新
+    if (input.justPressed.ATTACK) this.attackBufferTimer = 0.14;
+    else if (this.attackBufferTimer > 0) this.attackBufferTimer -= dt;
+
+    if (input.justPressed.JUMP) this.jumpBufferTimer = 0.14;
+    else if (this.jumpBufferTimer > 0) this.jumpBufferTimer -= dt;
+
+    if (input.justPressed.DASH) this.dashBufferTimer = 0.14;
+    else if (this.dashBufferTimer > 0) this.dashBufferTimer -= dt;
+
+    if (this.state === 'DEAD') {
+      this.applyGravity(dt);
+      this.redrawRig();
+      return;
+    }
+
+    this.stateTimer += dt;
+
+    // 1. 终结技（最高优先级）
+    if (input.justPressed.ULTIMATE && this.state !== 'ULTIMATE' && callbacks.canUseUltimate()) {
+      callbacks.consumeUltimate();
+      this.startAttackState('ULTIMATE');
+      this.invulnTimer = 0.9;
+      callbacks.onPlaySfx('ultimate');
+      callbacks.onCallout(this.config.ultimateName, '#F2D18B');
+    }
+
+    // 2. 冲刺强制取消普攻/挑空/移动/防御后摇
+    const canDashCancel =
+      this.dashCooldown <= 0 &&
+      this.state !== 'DASH' &&
+      this.state !== 'ULTIMATE' &&
+      this.state !== 'HURT' &&
+      this.state !== 'AIR_SLAM';
+    if (this.dashBufferTimer > 0 && canDashCancel) {
+      this.dashBufferTimer = 0;
+      this.state = 'DASH';
+      this.stateTimer = 0;
+      this.dashCooldown = 0.4;
+      this.invulnTimer = Math.max(this.invulnTimer, 0.24);
+      this.dashAfterimageTimer = 0;
+      if (Math.abs(input.moveX) > 0.1) {
+        this.facing = input.moveX > 0 ? 1 : -1;
+      }
+      const dirX = Math.abs(input.moveX) > 0.1 ? Math.sign(input.moveX) : this.facing;
+      const dirY = input.moveY * DASH_Y_SPEED_RATIO;
+      const mag = Math.hypot(dirX, dirY) || 1;
+      this.vx = (dirX / mag) * 345;
+      this.vy = (dirY / mag) * 145;
+      callbacks.onPlaySfx('dash');
+    }
+
+    // 3. 战技强制取消普攻/挑空/冲刺攻击衔接
+    const canSkillCancel =
+      this.isGrounded() &&
+      (this.state === 'IDLE' ||
+        this.state === 'MOVE' ||
+        this.state === 'GUARD' ||
+        this.state === 'ATTACK_1' ||
+        this.state === 'ATTACK_2' ||
+        this.state === 'ATTACK_3' ||
+        this.state === 'LAUNCHER' ||
+        this.state === 'DASH_ATTACK');
+    if (input.justPressed.SKILL && canSkillCancel && callbacks.canSpendSp()) {
+      callbacks.spendSp();
+      const isSkill2 = input.moveY > 0.35;
+      if (Math.abs(input.moveX) > 0.15) {
+        this.facing = input.moveX > 0 ? 1 : -1;
+      }
+      const nextSkill = isSkill2 ? 'SKILL_2' : 'SKILL_1';
+      this.startAttackState(nextSkill);
+      const spec = getAttackSpec(this.characterId, nextSkill);
+      this.vx = this.facing * (spec.lungeVx ?? 95);
+      this.vy = 0;
+      if (isSkill2 && (this.characterId === 'trailblazer' || this.characterId === 'march7th')) {
+        callbacks.onGainShield(Math.round(this.config.maxHp * 0.22));
+      }
+      callbacks.onPlaySfx('skill');
+      callbacks.onCallout(isSkill2 ? this.config.skill2Name : this.config.skill1Name, '#48B8B0');
+    }
+
+    // 4. 分状态逻辑
+    switch (this.state) {
+      case 'IDLE':
+      case 'MOVE':
+        this.handleLocomotion(input, callbacks);
+        break;
+
+      case 'JUMP':
+        this.handleAirborne(input, callbacks);
+        break;
+
+      case 'GUARD':
+        this.vx *= 0.8;
+        this.vy *= 0.8;
+        if (!input.held.GUARD) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+        }
+        break;
+
+      case 'DASH':
+        this.dashAfterimageTimer += dt;
+        if (this.dashAfterimageTimer >= 0.04) {
+          this.dashAfterimageTimer = 0;
+          callbacks.onAfterimage(
+            this.worldX,
+            this.worldY - this.worldZ,
+            this.facing,
+            this.config.vfxColor
+          );
+        }
+        // 冲刺中按 J 派生冲刺攻击（Dash Attack）
+        if (this.attackBufferTimer > 0 && this.isGrounded()) {
+          this.attackBufferTimer = 0;
+          this.startAttackState('DASH_ATTACK');
+          const spec = getAttackSpec(this.characterId, 'DASH_ATTACK');
+          this.vx = this.facing * (spec.lungeVx ?? 170);
+          this.vy = 0;
+          callbacks.onPlaySfx('swing');
+          break;
+        }
+        if (this.stateTimer >= 0.2) {
+          this.vx = 0;
+          this.vy = 0;
+          this.state = this.isGrounded() ? 'IDLE' : 'JUMP';
+          this.stateTimer = 0;
+        }
+        break;
+
+      case 'HURT':
+        this.vx *= 0.86;
+        if (this.stateTimer >= 0.26) {
+          this.vx = 0;
+          this.state = this.isGrounded() ? 'IDLE' : 'JUMP';
+          this.stateTimer = 0;
+        }
+        break;
+
+      case 'ATTACK_1':
+      case 'ATTACK_2':
+      case 'ATTACK_3':
+      case 'LAUNCHER':
+      case 'DASH_ATTACK':
+      case 'AIR_ATTACK_1':
+      case 'AIR_ATTACK_2':
+      case 'AIR_ATTACK_3':
+      case 'AIR_SLAM':
+      case 'SKILL_1':
+      case 'SKILL_2':
+      case 'ULTIMATE':
+        this.handleAttackState(dt, input, callbacks);
+        break;
+    }
+
+    // 5. 更新三轴位置与边界约束
+    const prevZ = this.worldZ;
+    this.worldX += this.vx * dt;
+    this.worldY += this.vy * dt;
+    this.applyGravity(dt);
+
+    // 空中下砸俯冲落地瞬间触发震地冲击波（开拓者 / 丹恒）
+    if (this.airSlamDiveActive && prevZ > 0 && this.worldZ <= 0.01) {
+      this.airSlamDiveActive = false;
+      this.landSquashTimer = 0.16;
+      const slamSpec = getAttackSpec(this.characterId, 'AIR_SLAM');
+      callbacks.onSlamLand(slamSpec.payload);
+      this.vx = 0;
+      this.vy = 0;
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+    }
+
+    this.worldY = Math.max(WALK_MIN_Y, Math.min(WALK_MAX_Y, this.worldY));
+    this.worldX = Math.max(minX + 18, Math.min(maxX - 18, this.worldX));
+
+    this.redrawRig();
+  }
+
+  protected override onLand(): void {
+    this.landSquashTimer = 0.12;
+    if (
+      this.state === 'JUMP' ||
+      this.state === 'AIR_ATTACK_1' ||
+      this.state === 'AIR_ATTACK_2' ||
+      this.state === 'AIR_ATTACK_3'
+    ) {
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+      this.vx = 0;
+      this.vy = 0;
+    }
+  }
+
+  private handleLocomotion(input: InputSnapshot, callbacks: PlayerCallbacks): void {
+    if (input.held.GUARD) {
+      this.state = 'GUARD';
+      this.stateTimer = 0;
+      if (input.justPressed.GUARD) {
+        this.parryTimer = PARRY_WINDOW_SECONDS;
+      }
+      this.vx = 0;
+      this.vy = 0;
+      return;
+    }
+
+    if (this.jumpBufferTimer > 0 && this.isGrounded()) {
+      this.jumpBufferTimer = 0;
+      this.vz = JUMP_VELOCITY;
+      this.worldZ = 1;
+      this.state = 'JUMP';
+      this.stateTimer = 0;
+      callbacks.onPlaySfx('jump');
+      return;
+    }
+
+    if (this.attackBufferTimer > 0) {
+      this.attackBufferTimer = 0;
+      if (Math.abs(input.moveX) > 0.1) {
+        this.facing = input.moveX > 0 ? 1 : -1;
+      }
+      // 上 + 普攻（W/↑ + J）触发挑空斩 Launcher
+      if (input.moveY < -0.35) {
+        this.triggerLauncher(callbacks);
+      } else {
+        this.startAttackState('ATTACK_1');
+        const spec = getAttackSpec(this.characterId, 'ATTACK_1');
+        this.vx = this.facing * (spec.lungeVx ?? 30);
+        this.vy = 0;
+        callbacks.onPlaySfx('swing');
+      }
+      return;
+    }
+
+    // 8 方向自由走位（Y 轴严格按 0.45 透视比例）
+    const speedX = this.config.speed;
+    const speedY = this.config.speed * WALK_Y_SPEED_RATIO;
+    this.vx = input.moveX * speedX;
+    this.vy = input.moveY * speedY;
+
+    if (Math.abs(input.moveX) > 0.08) {
+      this.facing = input.moveX > 0 ? 1 : -1;
+    }
+    this.state = Math.hypot(input.moveX, input.moveY) > 0.08 ? 'MOVE' : 'IDLE';
+  }
+
+  private handleAirborne(input: InputSnapshot, callbacks: PlayerCallbacks): void {
+    const speedX = this.config.speed * 0.94;
+    const speedY = this.config.speed * AIR_Y_SPEED_RATIO;
+    this.vx = input.moveX * speedX;
+    this.vy = input.moveY * speedY;
+    if (Math.abs(input.moveX) > 0.1) {
+      this.facing = input.moveX > 0 ? 1 : -1;
+    }
+
+    if (this.attackBufferTimer > 0) {
+      this.attackBufferTimer = 0;
+      // 空中 下 + 普攻（S/↓ + J）触发空中下砸（Dive Slam / 冰霜散射 / 空投高爆）
+      if (input.moveY > 0.35) {
+        this.triggerAirSlam(callbacks);
+      } else {
+        this.startAttackState('AIR_ATTACK_1');
+        const spec = getAttackSpec(this.characterId, 'AIR_ATTACK_1');
+        if (spec.airStallVz) {
+          this.vz = Math.max(this.vz, spec.airStallVz);
+        }
+        callbacks.onPlaySfx('swing');
+      }
+    }
+  }
+
+  private triggerLauncher(callbacks: PlayerCallbacks): void {
+    this.startAttackState('LAUNCHER');
+    const spec = getAttackSpec(this.characterId, 'LAUNCHER');
+    this.vx = this.facing * (spec.lungeVx ?? 48);
+    this.vy = 0;
+    // 丹恒苍龙挑枪自带小段升空冲势
+    if (this.characterId === 'danheng') {
+      this.vz = 150;
+      this.worldZ = 2;
+    }
+    callbacks.onPlaySfx('launch');
+  }
+
+  private triggerAirSlam(callbacks: PlayerCallbacks): void {
+    this.startAttackState('AIR_SLAM');
+    if (this.characterId === 'march7th') {
+      // 三月七空中斜下齐射 3 冰箭并后跳滞空
+      this.vx = -this.facing * 125;
+      this.vz = 160;
+      this.airSlamDiveActive = false;
+      callbacks.onPlaySfx('swing');
+    } else if (this.characterId === 'natasha') {
+      // 娜塔莎垂直空投高爆震地榴弹并反冲滞空
+      this.vx = -this.facing * 40;
+      this.vz = Math.max(this.vz, 95);
+      this.airSlamDiveActive = false;
+      callbacks.onPlaySfx('swing');
+    } else if (this.characterId === 'danheng') {
+      // 丹恒斜下 45° 螺旋落枪
+      this.vx = this.facing * 230;
+      this.vy = 0;
+      this.vz = -460;
+      this.airSlamDiveActive = true;
+      callbacks.onPlaySfx('dash');
+    } else {
+      // 开拓者陨星重砸垂直高速俯冲
+      this.vx = this.facing * 55;
+      this.vy = 0;
+      this.vz = -490;
+      this.airSlamDiveActive = true;
+      callbacks.onPlaySfx('dash');
+    }
+  }
+
+  private startAttackState(next: AttackStateKey): void {
+    this.state = next;
+    this.stateTimer = 0;
+    this.hitTriggered = false;
+    this.launcherJumpCancelReady = false;
+    if (next !== 'AIR_SLAM') {
+      this.airSlamDiveActive = false;
+    }
+  }
+
+  private handleAttackState(
+    dt: number,
+    input: InputSnapshot,
+    callbacks: PlayerCallbacks
+  ): void {
+    const attackState = this.state as AttackStateKey;
+    const spec = getAttackSpec(this.characterId, attackState);
+
+    // 俯冲下砸期间留下残影，直到落地由 update() 触发 onSlamLand
+    if (attackState === 'AIR_SLAM' && this.airSlamDiveActive) {
+      this.dashAfterimageTimer += dt;
+      if (this.dashAfterimageTimer >= 0.04) {
+        this.dashAfterimageTimer = 0;
+        callbacks.onAfterimage(
+          this.worldX,
+          this.worldY - this.worldZ,
+          this.facing,
+          this.config.vfxColor
+        );
+      }
+      return;
+    }
+
+    this.vx *= 0.86;
+    this.vy *= 0.86;
+
+    // 挑空斩命中后允许 Jump Cancel（按 K 立即起跳追击空中连段！）
+    if (
+      attackState === 'LAUNCHER' &&
+      this.launcherJumpCancelReady &&
+      this.jumpBufferTimer > 0
+    ) {
+      this.jumpBufferTimer = 0;
+      this.vz = JUMP_VELOCITY * 1.04;
+      this.worldZ = Math.max(this.worldZ, 2);
+      this.state = 'JUMP';
+      this.stateTimer = 0;
+      callbacks.onPlaySfx('jump');
+      return;
+    }
+
+    // 空中连段允许随时转 S+J 下砸
+    if (
+      (attackState === 'AIR_ATTACK_1' || attackState === 'AIR_ATTACK_2') &&
+      this.hitTriggered &&
+      this.attackBufferTimer > 0 &&
+      input.moveY > 0.35
+    ) {
+      this.attackBufferTimer = 0;
+      this.triggerAirSlam(callbacks);
+      return;
+    }
+
+    // 严格事件帧触发
+    if (!this.hitTriggered && this.stateTimer >= spec.hitFrameTime) {
+      this.hitTriggered = true;
+      callbacks.onHitFrame(spec.payload);
+    }
+
+    // 动作结束或衔接下一段连招
+    if (this.stateTimer >= spec.duration) {
+      if (this.attackBufferTimer > 0) {
+        if (Math.abs(input.moveX) > 0.15) {
+          this.facing = input.moveX > 0 ? 1 : -1;
+        }
+        // 普攻 1 / 2 段或冲刺攻击后按 W+J 可直接派生挑空斩！
+        if (
+          (attackState === 'ATTACK_1' ||
+            attackState === 'ATTACK_2' ||
+            attackState === 'DASH_ATTACK') &&
+          input.moveY < -0.35
+        ) {
+          this.attackBufferTimer = 0;
+          this.triggerLauncher(callbacks);
+          return;
+        }
+        if (attackState === 'ATTACK_1' || attackState === 'DASH_ATTACK') {
+          this.attackBufferTimer = 0;
+          this.startAttackState('ATTACK_2');
+          const nextSpec = getAttackSpec(this.characterId, 'ATTACK_2');
+          this.vx = this.facing * (nextSpec.lungeVx ?? 42);
+          callbacks.onPlaySfx('swing');
+          return;
+        }
+        if (attackState === 'ATTACK_2') {
+          this.attackBufferTimer = 0;
+          this.startAttackState('ATTACK_3');
+          const nextSpec = getAttackSpec(this.characterId, 'ATTACK_3');
+          this.vx = this.facing * (nextSpec.lungeVx ?? 58);
+          callbacks.onPlaySfx('swing');
+          return;
+        }
+        if (attackState === 'AIR_ATTACK_1' && !this.isGrounded()) {
+          this.attackBufferTimer = 0;
+          this.startAttackState('AIR_ATTACK_2');
+          const nextSpec = getAttackSpec(this.characterId, 'AIR_ATTACK_2');
+          if (nextSpec.airStallVz) this.vz = Math.max(this.vz, nextSpec.airStallVz);
+          callbacks.onPlaySfx('swing');
+          return;
+        }
+        // 丹恒独有第 3 段空中连段
+        if (
+          attackState === 'AIR_ATTACK_2' &&
+          this.characterId === 'danheng' &&
+          !this.isGrounded()
+        ) {
+          this.attackBufferTimer = 0;
+          this.startAttackState('AIR_ATTACK_3');
+          const nextSpec = getAttackSpec(this.characterId, 'AIR_ATTACK_3');
+          if (nextSpec.airStallVz) this.vz = Math.max(this.vz, nextSpec.airStallVz);
+          callbacks.onPlaySfx('swing');
+          return;
+        }
+      }
+
+      this.state = this.isGrounded() ? 'IDLE' : 'JUMP';
+      this.stateTimer = 0;
+      this.vx = 0;
+      this.vy = 0;
+    }
+  }
+
+  private redrawRig(): void {
+    const g = this.rigGfx;
+    g.clear();
+    this.shieldGfx.clear();
+
+    const cfg = this.config;
+    const flashWhite =
+      this.hurtFlashTimer > 0 && Math.floor(this.hurtFlashTimer * 30) % 2 === 0;
+    const primary = flashWhite ? 0xffffff : cfg.primaryColor;
+    const secondary = flashWhite ? 0xffffff : cfg.secondaryColor;
+    const accent = flashWhite ? 0xffffff : cfg.accentColor;
+
+    // 挤压拉伸（Squash & Stretch）
+    let squashX = 1;
+    let squashY = 1;
+    if (this.landSquashTimer > 0) {
+      squashX = 1.14;
+      squashY = 0.88;
+    } else if (this.state === 'JUMP' && this.vz > 120) {
+      squashX = 0.92;
+      squashY = 1.1;
+    } else if (this.airSlamDiveActive) {
+      squashX = 0.86;
+      squashY = 1.16;
+    }
+    this.rigGfx.scale.set(2.05 * squashX, 2.05 * squashY);
+
+    const bob =
+      this.state === 'MOVE'
+        ? Math.round(Math.abs(Math.sin(this.animTime * 16)) * -3)
+        : this.state === 'IDLE'
+          ? Math.round(Math.sin(this.animTime * 4) * 1)
+          : 0;
+
+    const legSwing = this.state === 'MOVE' ? Math.round(Math.sin(this.animTime * 16) * 4) : 0;
+
+    // 三段式动作张力（Anticipation 前摇后仰 → Active 瞬发前倾 → Recovery 收招）
+    let leanX = 0;
+    let weaponForward = 4;
+    let weaponLift = 0;
+    const isAttacking =
+      this.state.startsWith('ATTACK') ||
+      this.state.startsWith('AIR_') ||
+      this.state.startsWith('SKILL') ||
+      this.state === 'LAUNCHER' ||
+      this.state === 'DASH_ATTACK' ||
+      this.state === 'ULTIMATE';
+
+    if (this.state === 'DASH') {
+      leanX = 5;
+    } else if (isAttacking) {
+      const spec = getAttackSpec(this.characterId, this.state as AttackStateKey);
+      if (this.stateTimer < spec.hitFrameTime) {
+        // 前摇蓄力：身形微后仰，武器高举/后拉
+        leanX = -3;
+        weaponForward = -4;
+        weaponLift = -7;
+      } else if (this.stateTimer < spec.hitFrameTime + 0.12) {
+        // 挥击瞬间：大幅前冲拉伸
+        leanX = 6;
+        weaponForward = 16;
+        weaponLift = this.state === 'LAUNCHER' ? -12 : this.state === 'AIR_SLAM' ? 8 : 0;
+      } else {
+        // 收招缓冲
+        leanX = 2;
+        weaponForward = 10;
+        weaponLift = this.state === 'LAUNCHER' ? -6 : 2;
+      }
+    }
+
+    // 双腿
+    g.rect(-5 + legSwing, -10, 4, 10).fill(0x1b2029);
+    g.rect(1 - legSwing, -10, 4, 10).fill(0x252c38);
+
+    // 披风 / 围巾
+    const capeOffset = this.state === 'MOVE' || this.state === 'DASH' ? -5 : -1;
+    g.poly([-8 + leanX, -24 + bob, -14 + capeOffset, -9 + bob, -4 + leanX, -10 + bob]).fill(
+      secondary
+    );
+
+    // 躯干装甲
+    g.rect(-7 + leanX, -25 + bob, 14, 15).fill(primary);
+    g.rect(-5 + leanX, -23 + bob, 10, 3).fill(secondary);
+    g.rect(-2 + leanX, -19 + bob, 4, 5).fill(accent);
+
+    // 头部与发饰
+    g.rect(-6 + leanX, -36 + bob, 12, 11).fill(0xf1dec9);
+    g.rect(-7 + leanX, -38 + bob, 14, 5).fill(primary);
+    g.rect(-7 + leanX, -35 + bob, 3, 7).fill(primary);
+    g.rect(1 + leanX, -32 + bob, 4, 2).fill(accent);
+
+    // 专属武器绘制
+    const weaponY = -18 + bob + weaponLift;
+    if (this.characterId === 'trailblazer') {
+      g.rect(4 + leanX, weaponY, Math.max(8, weaponForward + 10), 3).fill(0xc9a66b);
+      g.rect(10 + leanX + Math.max(0, weaponForward - 4), weaponY - 1, 8, 5).fill(0x48b8b0);
+    } else if (this.characterId === 'danheng') {
+      g.rect(2 + leanX, weaponY + 1, Math.max(12, weaponForward + 18), 2).fill(0x2a7b76);
+      const tipX = Math.max(14, weaponForward + 18) + leanX;
+      g.poly([tipX, weaponY - 2, tipX + 9, weaponY + 2, tipX, weaponY + 6]).fill(0x5eead4);
+    } else if (this.characterId === 'march7th') {
+      g.rect(8 + leanX, weaponY - 8, 3, 18).fill(0x7dd3fc);
+      g.rect(10 + leanX, weaponY - 6, 3, 3).fill(0xf9a8d4);
+      g.rect(10 + leanX, weaponY + 5, 3, 3).fill(0xf9a8d4);
+    } else {
+      g.rect(4 + leanX, weaponY - 2, 16, 6).fill(0x3d354b);
+      g.rect(16 + leanX, weaponY - 3, 5, 8).fill(0xc9a66b);
+    }
+
+    // 防御/精准弹反能量盾
+    if (this.state === 'GUARD') {
+      const parryGlow = this.parryTimer > 0;
+      const shieldColor = parryGlow ? 0xf2d18b : 0x48b8b0;
+      this.shieldGfx
+        .rect(11, -34 + bob, 4, 28)
+        .fill({ color: shieldColor, alpha: parryGlow ? 0.95 : 0.65 });
+      this.shieldGfx
+        .circle(4, -20 + bob, 20)
+        .stroke({ color: shieldColor, width: parryGlow ? 2 : 1, alpha: 0.7 });
+    }
+  }
+}

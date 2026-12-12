@@ -1,0 +1,143 @@
+import { useEffect, useRef, useState } from 'react';
+import { GameEngine } from './game/GameEngine';
+import { useGameUIStore } from './store/useGameUIStore';
+import { BattleHUD } from './ui/BattleHUD';
+import { BootScreen } from './ui/BootScreen';
+import { ModalOverlay } from './ui/ModalOverlay';
+import { PlaceholderScreen } from './ui/PlaceholderScreen';
+import { StageMapScreen } from './ui/StageMapScreen';
+import { TitleScreen } from './ui/TitleScreen';
+import { TouchControls } from './ui/TouchControls';
+
+const STAGE_BASE_HEIGHT = 540;
+const MIN_ASPECT = 1.5; // 高于 4:3 (1.33)，逻辑宽下限 810
+const MAX_ASPECT = 2.2; // 窄于 21:9 (2.33)，逻辑宽上限 1188
+
+interface StageMetrics {
+  stageW: number;
+  stageH: number;
+  scale: number;
+  isPortrait: boolean;
+}
+
+function computeStageMetrics(): StageMetrics {
+  const availW = window.innerWidth || 960;
+  const availH = window.innerHeight || 540;
+  const isPortrait = availH > availW;
+
+  const rawAspect = availW / Math.max(1, availH);
+  const clampedAspect = Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, rawAspect));
+  const stageW = Math.round(STAGE_BASE_HEIGHT * clampedAspect);
+  const stageH = STAGE_BASE_HEIGHT;
+  const scale = Math.min(availW / stageW, availH / stageH);
+
+  return { stageW, stageH, scale, isPortrait };
+}
+
+export function App() {
+  const screen = useGameUIStore((s) => s.screen);
+  const setPortraitBlocked = useGameUIStore((s) => s.setPortraitBlocked);
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const [engine, setEngine] = useState<GameEngine | null>(null);
+  const [metrics, setMetrics] = useState<StageMetrics>(() => computeStageMetrics());
+
+  useEffect(() => {
+    const update = () => {
+      const next = computeStageMetrics();
+      setMetrics(next);
+      setPortraitBlocked(next.isPortrait);
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, [setPortraitBlocked]);
+
+  useEffect(() => {
+    const host = canvasHostRef.current;
+    if (!host) return;
+
+    const instance = new GameEngine();
+    setEngine(instance);
+    void instance.mount(host, metrics.stageW, metrics.stageH);
+
+    return () => {
+      instance.destroy();
+      setEngine(null);
+    };
+    // 仅在组件挂载时初始化一次 PixiJS 引擎，尺寸变更由下方 effect 同步
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!engine) return;
+    engine.setStageSize(metrics.stageW, metrics.stageH);
+  }, [engine, metrics.stageW, metrics.stageH]);
+
+  return (
+    <div
+      id="viewport"
+      className="relative w-screen h-screen bg-[#000000] flex items-center justify-center overflow-hidden select-none"
+    >
+      {/* 唯一游戏主舞台容器：基准高度 540px，宽高比限制 1.5~2.2，全局等比缩放 */}
+      <div
+        id="game-stage"
+        data-stage-width={metrics.stageW}
+        data-stage-height={metrics.stageH}
+        data-stage-scale={metrics.scale.toFixed(4)}
+        style={{
+          width: `${metrics.stageW}px`,
+          height: `${metrics.stageH}px`,
+          transform: `scale(${metrics.scale})`,
+          transformOrigin: 'center center',
+        }}
+        className="relative shrink-0 overflow-hidden bg-[#161920]"
+      >
+        {/* 底层 PixiJS 2.5D 像素画布 */}
+        <div ref={canvasHostRef} className="absolute inset-0 z-10 w-full h-full" />
+
+        {/* React + Zustand 覆盖层 UI 状态机（全部严格位于 #game-stage 内） */}
+        {screen === 'BOOT' && <BootScreen />}
+        {screen === 'TITLE' && <TitleScreen />}
+        {screen === 'STAGE_MAP' && <StageMapScreen />}
+        {screen === 'ARMORY' && <PlaceholderScreen kind="ARMORY" />}
+        {screen === 'GACHA' && <PlaceholderScreen kind="GACHA" />}
+        {screen === 'BATTLE' && (
+          <>
+            <BattleHUD />
+            <TouchControls inputManager={engine?.inputManager ?? null} />
+          </>
+        )}
+
+        {/* 叠加弹窗（打开时自动冻结 PixiJS 引擎） */}
+        <ModalOverlay />
+      </div>
+
+      {/* 强制横屏拦截遮罩（竖屏时显示并自动冻结主循环与输入） */}
+      {metrics.isPortrait && (
+        <div
+          id="portrait-blocker"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#000000] text-center px-8"
+        >
+          <div className="pixel-panel-gold p-6 max-w-xs w-full">
+            <div className="text-4xl mb-3 text-[#F2D18B]">⟳</div>
+            <div className="text-xs tracking-[0.25em] text-[#48B8B0] mb-1">
+              LANDSCAPE REQUIRED
+            </div>
+            <h2 className="text-lg font-bold text-[#F2D18B] mb-2">
+              请旋转设备至横屏进行游戏
+            </h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              《星穹战纪：寒潮破阵》为街机横版动作体验，旋转至横屏后将自动恢复战斗。
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
