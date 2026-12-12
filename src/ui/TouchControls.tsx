@@ -7,49 +7,67 @@ interface TouchControlsProps {
   inputManager: InputManager | null;
 }
 
-const ACTION_BUTTONS: {
+interface SkillButton {
   action: InputAction;
   label: string;
   sub: string;
-  className: string;
-}[] = [
+  color: string;
+  bgColor: string;
+  size: 'large' | 'medium' | 'small';
+  position: { angle: number; distance: number }; // 角度和距离（相对于主按钮）
+}
+
+// 王者荣耀风格布局：主按钮（跳跃）在中心，周围环绕技能按钮
+const SKILL_BUTTONS: SkillButton[] = [
   {
     action: 'ATTACK',
     label: '普攻',
     sub: 'ATK',
-    className: 'w-16 h-16 border-[#C9A66B] bg-[#2B303A]/90 text-[#F2D18B]',
+    color: '#F2D18B',
+    bgColor: '#2B303A',
+    size: 'large',
+    position: { angle: 225, distance: 85 }, // 左下
   },
   {
     action: 'SKILL',
     label: '战技',
     sub: '-1SP',
-    className: 'w-14 h-14 border-[#48B8B0] bg-[#1d4c49]/90 text-white',
-  },
-  {
-    action: 'JUMP',
-    label: '跳跃',
-    sub: 'JMP',
-    className: 'w-13 h-13 border-slate-400 bg-[#2B303A]/85 text-slate-100',
+    color: '#48B8B0',
+    bgColor: '#1d4c49',
+    size: 'medium',
+    position: { angle: 180, distance: 75 }, // 正左
   },
   {
     action: 'DASH',
     label: '冲刺',
     sub: 'DSH',
-    className: 'w-13 h-13 border-[#48B8B0] bg-[#25323d]/85 text-[#48B8B0]',
+    color: '#48B8B0',
+    bgColor: '#25323d',
+    size: 'medium',
+    position: { angle: 270, distance: 75 }, // 正下
   },
   {
     action: 'GUARD',
     label: '弹反',
     sub: 'GRD',
-    className: 'w-13 h-13 border-[#C9A66B] bg-[#382f24]/85 text-[#F2D18B]',
+    color: '#C9A66B',
+    bgColor: '#382f24',
+    size: 'small',
+    position: { angle: 135, distance: 70 }, // 左上
   },
 ];
 
+const SIZE_MAP = {
+  large: { outer: 80, inner: 64, fontSize: 'text-sm', subSize: 'text-[10px]' },
+  medium: { outer: 64, inner: 52, fontSize: 'text-xs', subSize: 'text-[9px]' },
+  small: { outer: 52, inner: 42, fontSize: 'text-[11px]', subSize: 'text-[8px]' },
+};
+
 /**
- * 移动端双端触控层：
- * - PC 端自动隐藏虚拟按键
- * - 左半屏挂载 nipplejs (mode: 'dynamic', threshold: 0.15, multitouch: true)
- * - 右半屏精简分布 5 个核心赛博像素按钮，遵循对称安全边距
+ * 王者荣耀风格触屏控制：
+ * - 左半屏：nipplejs 虚拟摇杆
+ * - 右半屏：大圆形主按钮（跳跃）+ 周围环绕小圆形技能按钮
+ * - 整体占屏幕约一半高度
  */
 export function TouchControls({ inputManager }: TouchControlsProps) {
   const zoneRef = useRef<HTMLDivElement | null>(null);
@@ -77,12 +95,11 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
       threshold: 0.15,
       multitouch: true,
       color: '#48B8B0',
-      size: 96,
+      size: 100,
     });
 
     manager.on('move', (_evt, data) => {
       if (!data.vector) return;
-      // nipplejs 的 vector.y 向上为正，游戏坐标系 worldY 向下为正，需要取反
       inputManager.setVirtualMove(data.vector.x, -data.vector.y);
     });
 
@@ -115,42 +132,87 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
     },
   });
 
+  // 计算按钮位置（相对于主按钮中心）
+  const getButtonStyle = (btn: SkillButton) => {
+    const { angle, distance } = btn.position;
+    const rad = (angle * Math.PI) / 180;
+    const x = Math.cos(rad) * distance;
+    const y = Math.sin(rad) * distance;
+    const size = SIZE_MAP[btn.size];
+
+    return {
+      transform: `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`,
+      width: size.outer,
+      height: size.outer,
+    };
+  };
+
   return (
-    <div className="pointer-events-none absolute inset-0 z-25 flex items-end justify-between safe-x pb-4">
+    <div className="pointer-events-none absolute inset-0 z-25 safe-x">
       {/* 左半屏 nipplejs 动态浮动摇杆热区 */}
       <div
         ref={zoneRef}
-        className="pointer-events-auto relative w-[44%] h-[68%] touch-none"
+        className="pointer-events-auto absolute left-0 bottom-0 w-[45%] h-[70%] touch-none"
       />
 
-      {/* 右半屏 5 个核心赛博像素按钮 */}
-      <div className="pointer-events-auto flex flex-col items-end gap-2">
-        <div className="flex items-center gap-2">
-          {ACTION_BUTTONS.slice(2).map((btn) => (
-            <button
-              key={btn.action}
-              type="button"
-              {...bindBtn(btn.action)}
-              className={`border-2 flex flex-col items-center justify-center font-bold shadow-[0_3px_0_#101318] active:translate-y-0.5 select-none touch-none ${btn.className}`}
-            >
-              <span className="text-xs leading-none">{btn.label}</span>
-              <span className="text-[9px] opacity-75 mt-0.5">{btn.sub}</span>
-            </button>
-          ))}
+      {/* 右半屏 王者荣耀风格按钮群 */}
+      <div className="pointer-events-auto absolute right-4 bottom-4 w-[280px] h-[280px]">
+        {/* 主按钮：跳跃（中心大圆） */}
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+          <button
+            type="button"
+            {...bindBtn('JUMP')}
+            className="relative w-[100px] h-[100px] rounded-full border-4 border-slate-300 bg-gradient-to-br from-[#2B303A] to-[#1a1d24] shadow-[0_4px_0_#101318,0_0_20px_rgba(72,184,176,0.3)] active:translate-y-1 active:shadow-[0_2px_0_#101318] select-none touch-none flex flex-col items-center justify-center"
+          >
+            <span className="text-lg font-bold text-slate-100 leading-none">跳跃</span>
+            <span className="text-[11px] text-slate-400 mt-1">JMP</span>
+            {/* 外圈光环 */}
+            <div className="absolute inset-[-4px] rounded-full border-2 border-[#48B8B0]/30 animate-pulse" />
+          </button>
         </div>
-        <div className="flex items-end gap-2.5">
-          {ACTION_BUTTONS.slice(0, 2).map((btn) => (
-            <button
+
+        {/* 周围技能按钮 */}
+        {SKILL_BUTTONS.map((btn) => {
+          const size = SIZE_MAP[btn.size];
+          return (
+            <div
               key={btn.action}
-              type="button"
-              {...bindBtn(btn.action)}
-              className={`border-2 flex flex-col items-center justify-center font-bold shadow-[0_3px_0_#101318] active:translate-y-0.5 select-none touch-none ${btn.className}`}
+              className="absolute left-1/2 top-1/2"
+              style={getButtonStyle(btn)}
             >
-              <span className="text-sm leading-none">{btn.label}</span>
-              <span className="text-[9px] opacity-80 mt-0.5">{btn.sub}</span>
-            </button>
-          ))}
-        </div>
+              <button
+                type="button"
+                {...bindBtn(btn.action)}
+                className="relative w-full h-full rounded-full border-3 shadow-[0_3px_0_#101318] active:translate-y-0.5 active:shadow-[0_1px_0_#101318] select-none touch-none flex flex-col items-center justify-center"
+                style={{
+                  borderColor: btn.color,
+                  backgroundColor: btn.bgColor,
+                }}
+              >
+                <span
+                  className={`${size.fontSize} font-bold leading-none`}
+                  style={{ color: btn.color }}
+                >
+                  {btn.label}
+                </span>
+                <span
+                  className={`${size.subSize} opacity-75 mt-0.5`}
+                  style={{ color: btn.color }}
+                >
+                  {btn.sub}
+                </span>
+                {/* 内圈高光 */}
+                <div
+                  className="absolute rounded-full opacity-20"
+                  style={{
+                    inset: 4,
+                    background: `radial-gradient(circle at 30% 30%, ${btn.color}, transparent)`,
+                  }}
+                />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
