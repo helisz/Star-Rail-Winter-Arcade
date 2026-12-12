@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - kimi-work
   workflow_dispatch:
 
 permissions:
