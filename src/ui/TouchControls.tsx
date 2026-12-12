@@ -7,31 +7,53 @@ interface TouchControlsProps {
   inputManager: InputManager | null;
 }
 
-interface SkillButton {
+// ==================== 几何常量 ====================
+const D0 = 96;           // 主攻击键直径
+const D1 = 54;           // 技能键直径
+const D2 = 46;           // 辅助键直径
+
+// 轨道半径（修正后确保无重叠）
+const ORBIT_R1 = 110;    // 内环轨道半径
+const ORBIT_R2 = 170;    // 外环轨道半径
+
+// ==================== 极坐标计算 ====================
+interface PolarPosition {
+  angle: number;         // 角度（度）
+  radius: number;        // 轨道半径
+}
+
+function polarToCartesian(polar: PolarPosition): { dx: number; dy: number } {
+  const rad = (polar.angle * Math.PI) / 180;
+  return {
+    dx: polar.radius * Math.cos(rad),
+    dy: -polar.radius * Math.sin(rad), // 屏幕 Y 轴向下，向上取负
+  };
+}
+
+// ==================== 技能配置 ====================
+interface SkillConfig {
   action: InputAction;
   label: string;
   sub: string;
   color: string;
   bgColor: string;
-  size: number;
-  angle: number; // 角度（0=正右，90=正上，180=正左）
+  borderColor: string;
+  charges: number;       // 充能次数
+  cooldown: number;      // 冷却时间（秒），0=无冷却
+  polar: PolarPosition;
 }
 
-// 暗黑破坏神不朽风格：等距扇形排列
-// 主按钮（普攻）在右下角，4 个技能按钮围绕主按钮呈 120° 扇形等距分布
-const MAIN_BUTTON_SIZE = 120;
-const SKILL_BUTTON_SIZE = 70;
-const FAN_RADIUS = 105; // 扇形半径（主按钮中心到技能按钮中心的距离）
-
-const SKILL_BUTTONS: SkillButton[] = [
+const SKILLS: SkillConfig[] = [
   {
     action: 'SKILL',
     label: '战技',
     sub: '-1SP',
     color: '#48B8B0',
     bgColor: '#1d4c49',
-    size: SKILL_BUTTON_SIZE,
-    angle: 150, // 左上
+    borderColor: '#2a7b76',
+    charges: 3,
+    cooldown: 0,
+    polar: { angle: 180, radius: ORBIT_R1 },
   },
   {
     action: 'DASH',
@@ -39,8 +61,10 @@ const SKILL_BUTTONS: SkillButton[] = [
     sub: 'DSH',
     color: '#48B8B0',
     bgColor: '#25323d',
-    size: SKILL_BUTTON_SIZE,
-    angle: 110, // 正上偏左
+    borderColor: '#2a7b76',
+    charges: 2,
+    cooldown: 3,
+    polar: { angle: 150, radius: ORBIT_R1 },
   },
   {
     action: 'JUMP',
@@ -48,8 +72,10 @@ const SKILL_BUTTONS: SkillButton[] = [
     sub: 'JMP',
     color: '#C9A66B',
     bgColor: '#382f24',
-    size: SKILL_BUTTON_SIZE,
-    angle: 70, // 正上偏右
+    borderColor: '#8b6914',
+    charges: 1,
+    cooldown: 0,
+    polar: { angle: 120, radius: ORBIT_R1 },
   },
   {
     action: 'GUARD',
@@ -57,17 +83,26 @@ const SKILL_BUTTONS: SkillButton[] = [
     sub: 'GRD',
     color: '#F2D18B',
     bgColor: '#2B303A',
-    size: SKILL_BUTTON_SIZE,
-    angle: 30, // 右上
+    borderColor: '#c89b3c',
+    charges: 1,
+    cooldown: 5,
+    polar: { angle: 90, radius: ORBIT_R1 },
   },
 ];
 
-/**
- * 暗黑破坏神不朽风格触屏控制：
- * - 左半屏：nipplejs 虚拟摇杆
- * - 右下角：大圆形普攻按钮 + 等距扇形排列的 4 个技能按钮
- * - 技能按钮围绕主按钮呈 120° 扇形，等距分布
- */
+const POTION: SkillConfig = {
+  action: 'ITEM_1' as InputAction, // 血瓶
+  label: '血瓶',
+  sub: 'HP',
+  color: '#ef4444',
+  bgColor: '#450a0a',
+  borderColor: '#b91c1c',
+  charges: 3,
+  cooldown: 0,
+  polar: { angle: 68, radius: ORBIT_R2 },
+};
+
+// ==================== 组件 ====================
 export function TouchControls({ inputManager }: TouchControlsProps) {
   const zoneRef = useRef<HTMLDivElement | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
@@ -131,16 +166,98 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
     },
   });
 
-  // 计算技能按钮位置（等距扇形排列）
-  const getSkillButtonPosition = (angle: number) => {
-    const rad = (angle * Math.PI) / 180;
-    // 主按钮中心在容器右下角
-    const mainCenterX = 0;
-    const mainCenterY = 0;
-    // 技能按钮中心 = 主按钮中心 + 扇形半径 * (cos, sin)
-    const x = mainCenterX + FAN_RADIUS * Math.cos(rad);
-    const y = mainCenterY + FAN_RADIUS * Math.sin(rad);
-    return { x, y };
+  // 渲染技能按钮
+  const renderSkillButton = (skill: SkillConfig) => {
+    const { dx, dy } = polarToCartesian(skill.polar);
+    const size = skill.polar.radius === ORBIT_R2 ? D2 : D1;
+
+    return (
+      <div
+        key={skill.action}
+        className="absolute pointer-events-auto"
+        style={{
+          left: '50%',
+          top: '50%',
+          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`,
+          width: size,
+          height: size,
+        }}
+      >
+        <button
+          type="button"
+          {...bindBtn(skill.action)}
+          className="relative w-full h-full rounded-full flex flex-col items-center justify-center select-none touch-none active:scale-95 transition-transform"
+          style={{
+            aspectRatio: '1 / 1',
+            borderRadius: '50%',
+            flexShrink: 0,
+            border: `2px solid ${skill.borderColor}`,
+            backgroundColor: skill.bgColor,
+            boxShadow: `
+              inset 0 0 10px rgba(0,0,0,0.8),
+              0 4px 10px rgba(0,0,0,0.6),
+              0 0 15px ${skill.color}30
+            `,
+          }}
+        >
+          {/* 技能名称 */}
+          <span
+            className="text-xs font-bold leading-none"
+            style={{ color: skill.color }}
+          >
+            {skill.label}
+          </span>
+          <span
+            className="text-[9px] opacity-75 mt-0.5"
+            style={{ color: skill.color }}
+          >
+            {skill.sub}
+          </span>
+
+          {/* 内圈金属高光 */}
+          <div
+            className="absolute rounded-full pointer-events-none"
+            style={{
+              inset: 3,
+              background: `radial-gradient(circle at 30% 30%, ${skill.color}40, transparent)`,
+              borderRadius: '50%',
+            }}
+          />
+
+          {/* 充能次数角标 */}
+          {skill.charges > 0 && (
+            <div
+              className="absolute flex items-center justify-center rounded-full font-bold"
+              style={{
+                right: -2,
+                bottom: -2,
+                width: 20,
+                height: 20,
+                fontSize: 13,
+                color: '#ffffff',
+                backgroundColor: skill.borderColor,
+                border: '1px solid rgba(0,0,0,0.5)',
+                textShadow: '0 1px 2px rgba(0,0,0,0.8)',
+                boxShadow: '0 2px 4px rgba(0,0,0,0.4)',
+              }}
+            >
+              {skill.charges}
+            </div>
+          )}
+
+          {/* 冷却遮罩（预留） */}
+          {skill.cooldown > 0 && (
+            <div
+              className="absolute inset-0 rounded-full pointer-events-none"
+              style={{
+                background: `conic-gradient(rgba(0,0,0,0.7) 0deg, transparent 0deg)`,
+                borderRadius: '50%',
+              }}
+            />
+          )}
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -151,72 +268,75 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
         className="pointer-events-auto absolute left-0 bottom-0 w-[45%] h-[75%] touch-none"
       />
 
-      {/* 右下角 暗黑破坏神风格按钮群 */}
-      <div className="pointer-events-auto absolute right-4 bottom-4">
-        {/* 主按钮：普攻（右下角最大圆） */}
-        <div className="relative">
+      {/* 右下角 ARPG 扇形轮盘技能栏 */}
+      <div
+        className="pointer-events-none fixed"
+        style={{
+          right: 24,
+          bottom: 24,
+          width: D0 + ORBIT_R2 * 2,
+          height: D0 + ORBIT_R2 * 2,
+        }}
+      >
+        {/* 主攻击键（极坐标原点） */}
+        <div
+          className="absolute pointer-events-auto"
+          style={{
+            left: '50%',
+            top: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: D0,
+            height: D0,
+          }}
+        >
           <button
             type="button"
             {...bindBtn('ATTACK')}
-            className="relative rounded-full border-4 border-[#F2D18B] bg-gradient-to-br from-[#2B303A] to-[#1a1d24] shadow-[0_5px_0_#101318,0_0_25px_rgba(242,209,139,0.4)] active:translate-y-1 active:shadow-[0_2px_0_#101318] select-none touch-none flex flex-col items-center justify-center"
-            style={{ width: MAIN_BUTTON_SIZE, height: MAIN_BUTTON_SIZE }}
+            className="relative w-full h-full rounded-full flex flex-col items-center justify-center select-none touch-none active:scale-95 transition-transform"
+            style={{
+              aspectRatio: '1 / 1',
+              borderRadius: '50%',
+              flexShrink: 0,
+              border: '3px solid #c89b3c',
+              backgroundColor: '#2B303A',
+              boxShadow: `
+                inset 0 0 15px rgba(0,0,0,0.8),
+                0 5px 15px rgba(0,0,0,0.6),
+                0 0 25px rgba(200,155,60,0.4)
+              `,
+            }}
           >
-            <span className="text-xl font-bold text-[#F2D18B] leading-none">普攻</span>
+            <span className="text-lg font-bold text-[#F2D18B] leading-none">普攻</span>
             <span className="text-xs text-[#F2D18B]/70 mt-1">ATK</span>
-            {/* 外圈光环 */}
-            <div className="absolute inset-[-6px] rounded-full border-2 border-[#F2D18B]/40 animate-pulse" />
-            {/* 内圈高光 */}
-            <div className="absolute inset-2 rounded-full bg-gradient-to-br from-[#F2D18B]/20 to-transparent" />
-          </button>
 
-          {/* 技能按钮群（等距扇形排列在主按钮周围） */}
-          {SKILL_BUTTONS.map((btn) => {
-            const pos = getSkillButtonPosition(btn.angle);
-            return (
-              <div
-                key={btn.action}
-                className="absolute"
-                style={{
-                  left: pos.x - btn.size / 2,
-                  top: -pos.y - btn.size / 2, // 负值因为屏幕坐标 Y 向下
-                }}
-              >
-                <button
-                  type="button"
-                  {...bindBtn(btn.action)}
-                  className="relative rounded-full border-3 shadow-[0_4px_0_#101318] active:translate-y-0.5 active:shadow-[0_2px_0_#101318] select-none touch-none flex flex-col items-center justify-center"
-                  style={{
-                    width: btn.size,
-                    height: btn.size,
-                    borderColor: btn.color,
-                    backgroundColor: btn.bgColor,
-                  }}
-                >
-                  <span
-                    className="text-sm font-bold leading-none"
-                    style={{ color: btn.color }}
-                  >
-                    {btn.label}
-                  </span>
-                  <span
-                    className="text-[10px] opacity-75 mt-0.5"
-                    style={{ color: btn.color }}
-                  >
-                    {btn.sub}
-                  </span>
-                  {/* 内圈高光 */}
-                  <div
-                    className="absolute rounded-full opacity-25"
-                    style={{
-                      inset: 3,
-                      background: `radial-gradient(circle at 35% 35%, ${btn.color}, transparent)`,
-                    }}
-                  />
-                </button>
-              </div>
-            );
-          })}
+            {/* 外圈金属环 */}
+            <div
+              className="absolute rounded-full pointer-events-none"
+              style={{
+                inset: -4,
+                border: '2px solid #c89b3c',
+                borderRadius: '50%',
+                opacity: 0.6,
+              }}
+            />
+
+            {/* 内圈高光 */}
+            <div
+              className="absolute rounded-full pointer-events-none"
+              style={{
+                inset: 4,
+                background: 'radial-gradient(circle at 30% 30%, rgba(242,209,139,0.3), transparent)',
+                borderRadius: '50%',
+              }}
+            />
+          </button>
         </div>
+
+        {/* 内环 4 个主动技能 */}
+        {SKILLS.map(renderSkillButton)}
+
+        {/* 外环辅助键（血瓶） */}
+        {renderSkillButton(POTION)}
       </div>
     </div>
   );
