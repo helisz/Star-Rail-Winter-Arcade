@@ -8,6 +8,7 @@ import { PlaceholderScreen } from './ui/PlaceholderScreen';
 import { StageMapScreen } from './ui/StageMapScreen';
 import { TitleScreen } from './ui/TitleScreen';
 import { TouchControls } from './ui/TouchControls';
+import { DevPanel } from './ui/DevPanel';
 
 const STAGE_BASE_HEIGHT = 540;
 const MIN_ASPECT = 1.5; // 高于 4:3 (1.33)，逻辑宽下限 810
@@ -37,9 +38,18 @@ function computeStageMetrics(): StageMetrics {
 export function App() {
   const screen = useGameUIStore((s) => s.screen);
   const setPortraitBlocked = useGameUIStore((s) => s.setPortraitBlocked);
+  const isDevEnabled = useGameUIStore((s) => s.isDevEnabled);
+  const initSave = useGameUIStore((s) => s.initSave);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const [engine, setEngine] = useState<GameEngine | null>(null);
   const [metrics, setMetrics] = useState<StageMetrics>(() => computeStageMetrics());
+
+  // 初始化存档
+  useEffect(() => {
+    initSave().catch((err) => {
+      console.error('[App] Failed to init save:', err);
+    });
+  }, [initSave]);
 
   useEffect(() => {
     const update = () => {
@@ -114,6 +124,9 @@ export function App() {
 
         {/* 叠加弹窗（打开时自动冻结 PixiJS 引擎） */}
         <ModalOverlay />
+
+        {/* DEV 调试面板 */}
+        {isDevEnabled && <DevPanel />}
       </div>
 
       {/* 强制横屏拦截遮罩（竖屏时显示并自动冻结主循环与输入） */}

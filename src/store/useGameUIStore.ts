@@ -16,6 +16,9 @@ import type {
   SquadMemberState,
   UltimateCutinState,
 } from '../game/types';
+import { saveManager } from '../game/save/SaveManager';
+import type { GameSaveData } from '../game/save/types';
+import { createInitialSave } from '../game/save/types';
 
 function createInitialSquad(ids: CharacterId[]): SquadMemberState[] {
   return ids.map((id) => {
@@ -81,6 +84,10 @@ export interface GameUIStore {
   pendingUseItem: { id: BattleItemId; seq: number } | null;
   pendingClearWaveSeq: number;
 
+  // 存档数据
+  saveData: GameSaveData | null;
+  isSaveLoaded: boolean;
+
   // Actions
   setBootProgress: (progress: number) => void;
   setScreen: (screen: ScreenState) => void;
@@ -115,6 +122,19 @@ export interface GameUIStore {
   toggleMute: () => void;
   setPortraitBlocked: (blocked: boolean) => void;
   setDevFlag: <K extends keyof DevFlags>(key: K, value: DevFlags[K]) => void;
+
+  // 存档 Actions
+  initSave: () => Promise<void>;
+  saveGame: () => Promise<void>;
+  loadGame: () => Promise<void>;
+  resetSave: () => Promise<void>;
+  updateCurrency: (stellarJade?: number, credits?: number) => void;
+  addLightCone: (lightConeId: string) => void;
+  addRelic: (relic: import('../game/relic/types').RelicConfig) => void;
+  equipLightCone: (characterId: string, lightConeId: string | null) => void;
+  equipRelic: (characterId: string, slot: number, relicId: string | null) => void;
+  recordStageClear: (stageId: string, time: number, combo: number, rating: 'S' | 'A' | 'B' | 'C') => void;
+  performGacha: (count: number) => Promise<import('../game/gacha/GachaSystem').GachaResult[]>;
 }
 
 export const useGameUIStore = create<GameUIStore>((set, get) => ({
@@ -153,6 +173,9 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
   pendingSwitchTo: null,
   pendingUseItem: null,
   pendingClearWaveSeq: 0,
+
+  saveData: null,
+  isSaveLoaded: false,
 
   setBootProgress: (progress) => set({ bootProgress: Math.min(100, Math.max(0, progress)) }),
   setScreen: (screen) => set({ screen, modal: 'NONE', ultimateCutin: null }),
@@ -270,4 +293,169 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
         [key]: value,
       },
     })),
+
+  // 存档 Actions 实现
+  initSave: async () => {
+    await saveManager.init();
+    const data = await saveManager.load();
+    set({ saveData: data, isSaveLoaded: true });
+    saveManager.startAutoSave();
+  },
+
+  saveGame: async () => {
+    const { saveData } = get();
+    if (saveData) {
+      await saveManager.save(saveData);
+    }
+  },
+
+  loadGame: async () => {
+    const data = await saveManager.load();
+    set({ saveData: data });
+  },
+
+  resetSave: async () => {
+    await saveManager.deleteSave();
+    const data = createInitialSave();
+    await saveManager.save(data);
+    set({ saveData: data });
+  },
+
+  updateCurrency: (stellarJade, credits) => {
+    const { saveData } = get();
+    if (!saveData) return;
+    const newData = { ...saveData };
+    if (stellarJade !== undefined) newData.currency.stellarJade += stellarJade;
+    if (credits !== undefined) newData.currency.credits += credits;
+    set({ saveData: newData });
+    saveManager.save(newData);
+  },
+
+  addLightCone: (lightConeId) => {
+    const { saveData } = get();
+    if (!saveData) return;
+    const newData = { ...saveData };
+    newData.inventory.lightCones.push({
+      id: lightConeId,
+      level: 1,
+      ascension: 0,
+      superimposition: 1,
+    });
+    set({ saveData: newData });
+    saveManager.save(newData);
+  },
+
+  addRelic: (relic) => {
+    const { saveData } = get();
+    if (!saveData) return;
+    const newData = { ...saveData };
+    newData.inventory.relics.push({
+      id: relic.id,
+      setId: relic.setId,
+      slot: relic.slot,
+      level: relic.level,
+      mainStat: relic.mainStat,
+      subStats: relic.subStats,
+      rarity: relic.rarity,
+    });
+    set({ saveData: newData });
+    saveManager.save(newData);
+  },
+
+  equipLightCone: (characterId, lightConeId) => {
+    const { saveData } = get();
+    if (!saveData) return;
+    const newData = { ...saveData };
+    const char = newData.characters.find((c) => c.id === characterId);
+    if (char) {
+      char.equippedLightCone = lightConeId;
+      set({ saveData: newData });
+      saveManager.save(newData);
+    }
+  },
+
+  equipRelic: (characterId, slot, relicId) => {
+    const { saveData } = get();
+    if (!saveData) return;
+    const newData = { ...saveData };
+    const char = newData.characters.find((c) => c.id === characterId);
+    if (char) {
+      char.equippedRelics[slot] = relicId;
+      set({ saveData: newData });
+      saveManager.save(newData);
+    }
+  },
+
+  recordStageClear: (stageId, time, combo, rating) => {
+    const { saveData } = get();
+    if (!saveData) return;
+    const newData = { ...saveData };
+    const stage = newData.stages.find((s) => s.stageId === stageId);
+    if (stage) {
+      stage.cleared = true;
+      stage.clearCount += 1;
+      if (!stage.bestTime || time < stage.bestTime) stage.bestTime = time;
+      if (combo > stage.bestCombo) stage.bestCombo = combo;
+      if (!stage.bestRating || rating < stage.bestRating) stage.bestRating = rating;
+      // 首通奖励
+      if (stage.clearCount === 1) {
+        const rewards: Record<string, number> = { '1-1': 160, '1-2': 240, '1-3': 320, '1-4': 600 };
+        newData.currency.stellarJade += rewards[stageId] ?? 0;
+        newData.currency.credits += (rewards[stageId] ?? 0) * 25;
+      }
+      set({ saveData: newData });
+      saveManager.save(newData);
+    }
+  },
+
+  performGacha: async (count) => {
+    const { saveData } = get();
+    if (!saveData) throw new Error('No save data');
+
+    const { pullSingle, pullTen, canAffordPull } = await import('../game/gacha/GachaSystem');
+    const cost = count * 160;
+    if (!canAffordPull(saveData.currency.stellarJade, count)) {
+      throw new Error('Insufficient stellar jade');
+    }
+
+    const ownedIds = saveData.inventory.lightCones.map((lc) => lc.id);
+    let results: import('../game/gacha/GachaSystem').GachaResult[];
+    let newGachaData: typeof saveData.gacha;
+
+    if (count === 1) {
+      const { result, newGachaData: data } = pullSingle(saveData.gacha, ownedIds);
+      results = [result];
+      newGachaData = data;
+    } else {
+      const { results: r, newGachaData: data } = pullTen(saveData.gacha, ownedIds);
+      results = r;
+      newGachaData = data;
+    }
+
+    const newData = { ...saveData };
+    newData.currency.stellarJade -= cost;
+    newData.gacha = newGachaData;
+
+    // 添加新获得的光锥
+    for (const result of results) {
+      if (result.isNew) {
+        newData.inventory.lightCones.push({
+          id: result.item.id,
+          level: 1,
+          ascension: 0,
+          superimposition: 1,
+        });
+      } else {
+        // 重复获得：叠影 +1
+        const existing = newData.inventory.lightCones.find((lc) => lc.id === result.item.id);
+        if (existing && existing.superimposition < 5) {
+          existing.superimposition += 1;
+        }
+      }
+    }
+
+    set({ saveData: newData });
+    await saveManager.save(newData);
+    return results;
+  },
 }));

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@esotericsoftware/spine-pixi-v8": "^4.3.13",
     "howler": "^2.2.4",
     "nipplejs": "^0.10.2",
     "pixi.js": "^8.8.1",
@@ -19,7 +20,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
-    "@types/howler": "^2.2.12",
+    "@types/howler": "^2.2.13",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
