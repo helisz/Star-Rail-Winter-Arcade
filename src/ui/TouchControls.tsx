@@ -99,7 +99,7 @@ const POTION: SkillConfig = {
   borderColor: '#b91c1c',
   charges: 3,
   cooldown: 0,
-  polar: { angle: 68, radius: ORBIT_R2 },
+  polar: { angle: 90, radius: ORBIT_R1 + D1 + 10 }, // 弹反正上方
 };
 
 // ==================== 组件 ====================
@@ -270,7 +270,7 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
 
       {/* 右下角 ARPG 扇形轮盘技能栏 */}
       <div
-        className="pointer-events-none fixed"
+        className="pointer-events-none absolute"
         style={{
           right: 24,
           bottom: 24,
