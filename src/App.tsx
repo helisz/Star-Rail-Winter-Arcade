@@ -4,7 +4,8 @@ import { useGameUIStore } from './store/useGameUIStore';
 import { BattleHUD } from './ui/BattleHUD';
 import { BootScreen } from './ui/BootScreen';
 import { ModalOverlay } from './ui/ModalOverlay';
-import { PlaceholderScreen } from './ui/PlaceholderScreen';
+import { ArmoryScreen } from './ui/ArmoryScreen';
+import { GachaScreen } from './ui/GachaScreen';
 import { StageMapScreen } from './ui/StageMapScreen';
 import { TitleScreen } from './ui/TitleScreen';
 import { TouchControls } from './ui/TouchControls';
@@ -117,8 +118,8 @@ export function App() {
         {screen === 'BOOT' && <BootScreen />}
         {screen === 'TITLE' && <TitleScreen />}
         {screen === 'STAGE_MAP' && <StageMapScreen />}
-        {screen === 'ARMORY' && <PlaceholderScreen kind="ARMORY" />}
-        {screen === 'GACHA' && <PlaceholderScreen kind="GACHA" />}
+        {screen === 'ARMORY' && <ArmoryScreen />}
+        {screen === 'GACHA' && <GachaScreen />}
         {screen === 'BATTLE' && (
           <>
             <BattleHUD />

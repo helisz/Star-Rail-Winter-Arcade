@@ -40,6 +40,8 @@ import type {
   StageConfig,
 } from './types';
 import { VfxManager } from './VfxManager';
+import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
+import { calcRelicTotalStats } from './relic/types';
 
 interface Projectile {
   gfx: Graphics;
@@ -1075,14 +1077,67 @@ export class GameEngine {
   private applyPlayerHitToEnemy(enemy: EnemyEntity, payload: AttackEventPayload): boolean {
     if (!this.player) return false;
     const cfg = this.player.config;
-    const isCrit = payload.isCritGuaranteed || Math.random() < 0.24;
+    const store = useGameUIStore.getState();
+    const saveData = store.saveData;
+
+    // 计算装备加成
+    let equipAtkBonus = 0;
+    let equipCritRateBonus = 0;
+    let equipCritDmgBonus = 0;
+
+    if (saveData) {
+      const charSave = saveData.characters.find((c) => c.id === cfg.id);
+      if (charSave) {
+        // 光锥加成
+        if (charSave.equippedLightCone) {
+          const lc = LIGHT_CONES[charSave.equippedLightCone];
+          const lcSave = saveData.inventory.lightCones.find((l) => l.id === charSave.equippedLightCone);
+          if (lc && lcSave) {
+            const stats = calcLightConeStats(lc, lcSave.level, lcSave.ascension);
+            equipAtkBonus += stats.atk;
+            // 光锥被动：暴击率/暴击伤害加成（简化处理）
+            if (lc.id === 'lc_4star_silence') equipCritRateBonus += 0.16;
+            if (lc.id === 'lc_5star_night') equipCritDmgBonus += 0.36;
+          }
+        }
+
+        // 遗器加成（将存档数据转换为 RelicConfig 格式）
+        const equippedRelics = charSave.equippedRelics
+          .map((id) => {
+            const r = saveData.inventory.relics.find((rel) => rel.id === id);
+            if (!r) return null;
+            return {
+              id: r.id,
+              setId: r.setId,
+              setName: r.setId, // 存档中没有 setName，用 setId 代替
+              slot: r.slot as 0 | 1 | 2 | 3 | 4 | 5,
+              rarity: r.rarity as 3 | 4 | 5,
+              mainStat: r.mainStat,
+              subStats: r.subStats,
+              level: r.level,
+              maxLevel: r.rarity === 3 ? 9 : r.rarity === 4 ? 12 : 15,
+            };
+          })
+          .filter((r): r is NonNullable<typeof r> => r != null);
+        const relicStats = calcRelicTotalStats(equippedRelics);
+        equipAtkBonus += relicStats.atk ?? 0;
+        equipAtkBonus += (relicStats.atk_pct ?? 0) * cfg.atk * 0.01;
+        equipCritRateBonus += (relicStats.crit_rate ?? 0) * 0.01;
+        equipCritDmgBonus += (relicStats.crit_dmg ?? 0) * 0.01;
+      }
+    }
+
+    const totalAtk = cfg.atk + equipAtkBonus;
+    const baseCritRate = 0.24 + equipCritRateBonus;
+    const baseCritDmg = 1.5 + equipCritDmgBonus;
+    const isCrit = payload.isCritGuaranteed || Math.random() < baseCritRate;
 
     let extraMult = 1.0;
     if (payload.kind === 'ultimate' && cfg.id === 'danheng' && enemy.slowTimer > 0) {
       extraMult = 1.6;
     }
 
-    const rawDamage = Math.round(cfg.atk * payload.damageMult * extraMult * (isCrit ? 1.5 : 1.0));
+    const rawDamage = Math.round(totalAtk * payload.damageMult * extraMult * (isCrit ? baseCritDmg : 1.0));
     const knockDir = enemy.worldX >= this.player.worldX ? 1 : -1;
     const fromFront = (this.player.worldX - enemy.worldX) * enemy.facing > 0;
     const isHeavy =
