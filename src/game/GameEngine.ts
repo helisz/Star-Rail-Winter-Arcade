@@ -43,6 +43,7 @@ import type {
   StageWaveDef,
 } from './types';
 import { VfxManager } from './VfxManager';
+import { PixiFxLayer, type PaletteName } from './fx/PixiFxLayer';
 import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
 import { calcRelicTotalStats } from './relic/types';
 import { SPAWN_MIN_GAP, SPAWN_PADDING, calcCharacterStats } from './constants';
@@ -112,6 +113,7 @@ export class GameEngine {
   private debugBoundsGfx = new Graphics();
   private background: BackgroundRenderer | null = null;
   private vfx: VfxManager | null = null;
+  private fxLayer: PixiFxLayer | null = null;
 
   private player: PlayerEntity | null = null;
   private enemies: EnemyEntity[] = [];
@@ -241,6 +243,8 @@ export class GameEngine {
 
     this.vfx = new VfxManager();
     this.worldContainer.addChild(this.vfx.container);
+
+    this.fxLayer = new PixiFxLayer();
 
     this.debugBoundsGfx.zIndex = 9998;
     this.worldContainer.addChild(this.debugBoundsGfx);
@@ -383,6 +387,7 @@ export class GameEngine {
     this.trapEscapeProgress = 0;
 
     store.setUltimateCutin(null);
+    this.fxLayer?.clear();
     // 对话期间不刷怪，等对话完成后再刷
     if (!store.showDialogue) {
       this.spawnWave(0);
@@ -710,10 +715,14 @@ export class GameEngine {
     this.updateProjectiles(worldDt);
     this.updateWaveProgression(worldDt);
 
-    this.updateCamera(minBoundX, maxBoundX);
+    // 摄像机始终以当前 wave 区域为界：清波后放开行走范围，但镜头不提前拉向下一个地图
+    const camMinX = currentWave ? currentWave.lockMinX : minBoundX;
+    const camMaxX = currentWave ? currentWave.lockMaxX : maxBoundX;
+    this.updateCamera(camMinX, camMaxX);
     this.background?.update(this.cameraX, this.cameraY, worldDt);
     // 特效与火星粒子在顿帧期间保持实时飞散（rawDt），强化视觉爆发力
     this.vfx?.update(rawDt);
+    this.fxLayer?.update(rawDt);
 
     const showHitboxes = store.devFlags.showHitboxes;
     this.player?.syncVisualTransform(showHitboxes);
@@ -916,6 +925,84 @@ export class GameEngine {
       this.hitstopTimer = Math.max(this.hitstopTimer, HITSTOP_IMPACT);
       this.gainTeamEnergy(10 * hitCount);
     }
+  }
+
+  /** 按攻击类型与属性选择 pixelfx 命中特效 */
+  private spawnPixelfxHit(
+    x: number,
+    y: number,
+    payload: AttackEventPayload,
+    isCrit: boolean,
+    blocked: boolean
+  ): void {
+    if (!this.fxLayer) return;
+
+    const cfg = this.player?.config;
+    const element = (cfg?.element ?? 'physical') as string;
+
+    let effectId: string;
+    let palette: PaletteName;
+
+    if (blocked) {
+      effectId = 'impacts/shield-block';
+      palette = 'shield';
+    } else if (isCrit) {
+      effectId = 'impacts/crit-hit';
+      palette = 'physical';
+    } else if (payload.kind === 'ultimate') {
+      // 终结技按属性走大特效
+      if (element === 'ice') {
+        effectId = 'ice/ice-shatter';
+        palette = 'ice';
+      } else if (element === 'fire') {
+        effectId = 'fire/flame-pillar';
+        palette = 'fire';
+      } else if (element === 'lightning') {
+        effectId = 'lightning/lightning-strike';
+        palette = 'shield';
+      } else if (element === 'quantum' || element === 'imaginary') {
+        effectId = 'explosions/plasma-explosion';
+        palette = 'quantum';
+      } else {
+        effectId = 'melee/spin-slash';
+        palette = 'physical';
+      }
+    } else if (payload.kind === 'skill1' || payload.kind === 'skill2') {
+      if (element === 'ice') {
+        effectId = 'ice/frost-nova';
+        palette = 'ice';
+      } else if (element === 'fire') {
+        effectId = 'fire/fire-ring';
+        palette = 'fire';
+      } else if (element === 'lightning') {
+        effectId = 'lightning/zap-hit';
+        palette = 'shield';
+      } else if (element === 'quantum' || element === 'imaginary') {
+        effectId = 'arcane/mana-burst';
+        palette = 'quantum';
+      } else {
+        effectId = 'melee/heavy-cleave';
+        palette = 'physical';
+      }
+    } else if (payload.kind === 'air_slam' || payload.kind === 'launcher') {
+      effectId = 'impacts/ground-slam';
+      palette = 'physical';
+    } else {
+      effectId = 'impacts/hit-spark';
+      palette = 'physical';
+    }
+
+    void this.fxLayer.spawn(
+      {
+        effectId,
+        x,
+        y,
+        palette,
+        flip: (this.player?.worldX ?? 0) > x,
+        layer: 'front',
+      },
+      this.worldContainer
+    );
   }
 
   private resolvePlayerHitFrame(payload: AttackEventPayload): void {
@@ -1412,6 +1499,7 @@ export class GameEngine {
     const impactX = (this.player.worldX + enemy.worldX) * 0.5;
     const impactY = enemy.worldY - enemy.worldZ - Math.round(enemy.hurtHeight * 0.55);
     this.vfx?.spawnHitSpark(impactX, impactY, cfg.vfxColor, isCrit || payload.hitstopTier === 'impact');
+    this.spawnPixelfxHit(impactX, impactY, payload, isCrit, result.blockedFront);
 
     if (result.blockedFront) {
       this.vfx?.spawnText(
