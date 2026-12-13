@@ -359,7 +359,10 @@ export class GameEngine {
     this.trapEscapeProgress = 0;
 
     store.setUltimateCutin(null);
-    this.spawnWave(0);
+    // 对话期间不刷怪，等对话完成后再刷
+    if (!store.showDialogue) {
+      this.spawnWave(0);
+    }
     this.syncHudToStore(true);
     this.updateDebugGlobal();
   }
@@ -431,6 +434,11 @@ export class GameEngine {
       }
       this.updateDebugGlobal();
       return;
+    }
+
+    // 对话刚结束，刷第一波怪
+    if (!store.showDialogue && !this.waveSpawned && this.waveIndex === 0) {
+      this.spawnWave(0);
     }
 
     if (store.pendingClearWaveSeq !== this.lastClearWaveSeq) {

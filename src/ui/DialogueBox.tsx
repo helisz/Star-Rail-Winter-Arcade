@@ -184,6 +184,8 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
       if (currentLine < (script?.lines.length ?? 0) - 1) {
         setCurrentLine(currentLine + 1);
       } else {
+        // 对话完成，先设置状态再回调
+        setCurrentLine(-1); // 标记为已完成
         onComplete();
       }
     }
@@ -217,7 +219,7 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleClick, onSkip, onComplete]);
 
-  if (!script || !line) {
+  if (!script || !line || currentLine < 0) {
     return null;
   }
 
