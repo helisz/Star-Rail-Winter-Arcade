@@ -116,27 +116,29 @@ export function App() {
         {/* 底层 PixiJS 2.5D 像素画布 */}
         <div ref={canvasHostRef} className="absolute inset-0 z-10 w-full h-full" />
 
-        {/* React + Zustand 覆盖层 UI 状态机（全部严格位于 #game-stage 内） */}
-        {screen === 'BOOT' && <BootScreen />}
-        {screen === 'TITLE' && <TitleScreen />}
-        {screen === 'STAGE_MAP' && <StageMapScreen />}
-        {screen === 'ARMORY' && <ArmoryScreen />}
-        {screen === 'GACHA' && <GachaScreen />}
-        {screen === 'GROWTH' && <CharacterGrowthScreen />}
-        {screen === 'BATTLE' && (
-          <>
-            <BattleHUD />
-            <TouchControls inputManager={engine?.inputManager ?? null} />
-            {/* 剧情对话（战斗背景模糊） */}
-            {useGameUIStore.getState().showDialogue && useGameUIStore.getState().dialogueScript && (
-              <DialogueBox
-                scriptId={useGameUIStore.getState().dialogueScript!}
-                onComplete={() => useGameUIStore.getState().setDialogueComplete()}
-                onSkip={() => useGameUIStore.getState().setDialogueComplete()}
-              />
-            )}
-          </>
-        )}
+        {/* React + Zustand 覆盖层 UI 状态机（全部严格位于 #game-stage 内，整体 80% 缩放） */}
+        <div className="absolute inset-0 z-20 scale-80 origin-center">
+          {screen === 'BOOT' && <BootScreen />}
+          {screen === 'TITLE' && <TitleScreen />}
+          {screen === 'STAGE_MAP' && <StageMapScreen />}
+          {screen === 'ARMORY' && <ArmoryScreen />}
+          {screen === 'GACHA' && <GachaScreen />}
+          {screen === 'GROWTH' && <CharacterGrowthScreen />}
+          {screen === 'BATTLE' && (
+            <>
+              <BattleHUD />
+              <TouchControls inputManager={engine?.inputManager ?? null} />
+              {/* 剧情对话（战斗背景模糊） */}
+              {useGameUIStore.getState().showDialogue && useGameUIStore.getState().dialogueScript && (
+                <DialogueBox
+                  scriptId={useGameUIStore.getState().dialogueScript!}
+                  onComplete={() => useGameUIStore.getState().setDialogueComplete()}
+                  onSkip={() => useGameUIStore.getState().setDialogueComplete()}
+                />
+              )}
+            </>
+          )}
+        </div>
 
         {/* 叠加弹窗（打开时自动冻结 PixiJS 引擎） */}
         <ModalOverlay />

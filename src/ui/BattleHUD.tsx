@@ -84,30 +84,33 @@ export function BattleHUD() {
 
       {/* 顶部三列严格防重叠 Flex 布局（gap: 16px，左 28% / 中 flex-1 ≈ 40% / 右 26%） */}
       <div className="flex items-start gap-4 w-full">
-        {/* 左列（固定 28%）：3 角色垂直排列 + 右侧大招按钮 */}
+        {/* 左列（固定 28%）：3 角色垂直排列，大招按钮贴在血条右侧 */}
         <div
           data-testid="hud-left"
-          className="pointer-events-auto w-[28%] shrink-0 flex gap-2 scale-75 origin-top-left"
+          className="pointer-events-auto w-[28%] shrink-0 flex flex-col gap-2 scale-80 origin-top-left"
         >
-          {/* 左侧：3 角色头像垂直排列 */}
-          <div className="flex flex-col gap-2 flex-1">
-            {activeSquad.map((member, index) => {
-              const cfg = CHARACTERS[member.id];
-              const isActive = member.id === currentCharacter;
-              const isBench = index > 0; // 第二、第三个角色
-              const hpPct = Math.max(0, Math.min(100, (member.hp / member.maxHp) * 100));
-              const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
+          {activeSquad.map((member, index) => {
+            const cfg = CHARACTERS[member.id];
+            const isActive = member.id === currentCharacter;
+            const isBench = index > 0;
+            const hpPct = Math.max(0, Math.min(100, (member.hp / member.maxHp) * 100));
+            const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
+            const ultReady = member.alive && member.energy >= MAX_ENERGY;
 
-              return (
+            return (
+              <div
+                key={member.id}
+                className={`flex items-center gap-2 ${isBench ? 'scale-75 origin-left' : ''}`}
+              >
+                {/* 角色卡片（头像 + 血条） */}
                 <button
-                  key={member.id}
                   type="button"
                   disabled={!member.alive}
                   onClick={() => requestSwitchCharacter(member.id, false)}
-                  className={`flex items-center gap-2 p-1.5 cursor-pointer transition-all active:scale-95 ${
+                  className={`flex items-center gap-2 p-1.5 cursor-pointer transition-all active:scale-95 flex-1 ${
                     isActive ? 'bg-[#2A7B76]/30 ring-1 ring-[#48B8B0]' : 'bg-[#1b2029]/60'
-                  } ${!member.alive ? 'opacity-40 grayscale' : ''} ${isBench ? 'scale-60 origin-left' : ''}`}
-                  style={{ borderRadius: 0 }} // 去掉圆角
+                  } ${!member.alive ? 'opacity-40 grayscale' : ''}`}
+                  style={{ borderRadius: 0 }}
                 >
                   {/* 头像 */}
                   <div
@@ -117,19 +120,17 @@ export function BattleHUD() {
                     {member.name.slice(0, 1)}
                   </div>
 
-                  {/* 血条 + 能量条（更粗更明显） */}
+                  {/* 血条 + 能量条 */}
                   <div className="flex-1 min-w-0">
                     <div className="text-[10px] font-bold text-white truncate mb-0.5 text-left">
                       {member.name}
                     </div>
-                    {/* 血条 - 加粗 */}
                     <div className="h-3 w-full bg-[#0a0d12] overflow-hidden mb-1" style={{ borderRadius: 0 }}>
                       <div
                         className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
                         style={{ width: `${hpPct}%` }}
                       />
                     </div>
-                    {/* 能量条 - 加粗 */}
                     <div className="h-2 w-full bg-[#0a0d12] overflow-hidden" style={{ borderRadius: 0 }}>
                       <div
                         className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] transition-all"
@@ -138,36 +139,25 @@ export function BattleHUD() {
                     </div>
                   </div>
                 </button>
-              );
-            })}
-          </div>
 
-          {/* 右侧：3 个大招按钮垂直排列 */}
-          <div className="flex flex-col gap-2">
-            {activeSquad.map((member, index) => {
-              const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
-              const ultReady = member.alive && member.energy >= MAX_ENERGY;
-              const isBench = index > 0;
-
-              return (
+                {/* 大招按钮（贴在血条右侧固定距离） */}
                 <button
-                  key={`ult-${member.id}`}
                   type="button"
                   disabled={!ultReady}
                   onClick={() => requestSwitchCharacter(member.id, true)}
-                  className={`w-12 h-12 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer transition-all active:scale-90 ${
+                  className={`w-10 h-10 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer transition-all active:scale-90 shrink-0 ml-2 ${
                     ultReady
                       ? 'bg-[#C9A66B] text-black shadow-[0_0_12px_#F2D18B] animate-pulse'
                       : 'bg-[#1b2029]/60 text-slate-500'
-                  } ${!member.alive ? 'opacity-30' : ''} ${isBench ? 'scale-60' : ''}`}
+                  } ${!member.alive ? 'opacity-30' : ''}`}
                   style={{ borderRadius: 0 }}
                 >
                   <span>{Math.round(enPct)}%</span>
                   <span className="text-[8px]">大招</span>
                 </button>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
         </div>
 
         {/* 中列（居中弹性区约 40%）：Boss 战时置顶显示 Boss 多管血条与韧性条；非 Boss 战显示波次与 GO ➔ */}
