@@ -11,6 +11,20 @@ import type {
 // 360p 基准垂直视口分辨率 + 432px 扩展垂直地图（支持上下平滑滚动）
 export const BASE_HEIGHT = 360;
 export const BASE_WIDTH_16_9 = 640;
+
+// ===== Wave 区域边界规则 =====
+/** 单波区域宽度下限（= 一屏） */
+export const MIN_WAVE_WIDTH = 640;
+/** 相邻波区域重叠量，避免接缝出现不可达区 */
+export const WAVE_OVERLAP = 40;
+/** 第一波触发点距左边界距离 */
+export const TRIGGER_INSET = 120;
+/** 后续波触发点在区域内的相对位置（0-1） */
+export const TRIGGER_RATIO = 0.42;
+/** 刷怪点距区域边界的留白 */
+export const SPAWN_PADDING = 60;
+/** 同一批次内敌人最小水平间距 */
+export const SPAWN_MIN_GAP = 90;
 export const WORLD_HEIGHT = 432;
 export const MAX_CAMERA_Y = WORLD_HEIGHT - BASE_HEIGHT; // 72px 垂直滚动空间
 
@@ -308,7 +322,7 @@ export const STAGES: StageConfig[] = [
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
-        triggerX: 780,
+        triggerX: 885,
         crates: [{ kind: 'med_crate', worldX: 880, worldY: 256 }],
         batches: [
           { id: 1, enemies: [
@@ -346,7 +360,7 @@ export const STAGES: StageConfig[] = [
         id: 3,
         lockMinX: 1240,
         lockMaxX: 1920,
-        triggerX: 1420,
+        triggerX: 1525,
         isBossWave: true,
         batches: [
           { id: 1, isElite: true, enemies: [
@@ -363,7 +377,7 @@ export const STAGES: StageConfig[] = [
     subtitle: '雅利洛-VI · 残响回廊前哨',
     theme: 'trench',
     enemyLevel: 10,
-    worldWidth: 2480,
+    worldWidth: 2560,
     description: '银鬃近卫正面持盾格挡（需绕背或用战技破防），齿狼高速扑咬，关底迎战吹哨召唤援军的银鬃尉官。',
     rewards: '首通 240 星琼 + 4,000 信用点 · 解锁 Lv.12',
     waves: [
@@ -402,7 +416,7 @@ export const STAGES: StageConfig[] = [
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
-        triggerX: 780,
+        triggerX: 885,
         crates: [{ kind: 'med_crate', worldX: 900, worldY: 332 }],
         batches: [
           { id: 1, enemies: [
@@ -438,8 +452,8 @@ export const STAGES: StageConfig[] = [
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 1860,
-        triggerX: 1420,
+        lockMaxX: 1920,
+        triggerX: 1525,
         crates: [
           { kind: 'med_crate', worldX: 1520, worldY: 262 },
           { kind: 'energy_canister', worldX: 1580, worldY: 322 },
@@ -475,9 +489,9 @@ export const STAGES: StageConfig[] = [
       // Wave 4: Boss
       {
         id: 4,
-        lockMinX: 1820,
-        lockMaxX: 2480,
-        triggerX: 1980,
+        lockMinX: 1880,
+        lockMaxX: 2560,
+        triggerX: 2165,
         isBossWave: true,
         batches: [
           { id: 1, enemies: [
@@ -495,7 +509,7 @@ export const STAGES: StageConfig[] = [
     subtitle: '雅利洛-VI · 下层区史瓦罗防线',
     theme: 'mine',
     enemyLevel: 15,
-    worldWidth: 2480,
+    worldWidth: 3200,
     description: '迎战空中暴走工蜂与重型霸体灰熊，关底对决史瓦罗：躲避红圈导弹，挣脱或切人打爆辅助机械臂！',
     rewards: '首通 320 星琼 + 8,000 信用点 · 解锁 Lv.16',
     waves: [
@@ -534,7 +548,7 @@ export const STAGES: StageConfig[] = [
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
-        triggerX: 780,
+        triggerX: 885,
         batches: [
           { id: 1, enemies: [
             { type: 'automaton_hound', xOffset: 1020, worldY: 264 },
@@ -569,8 +583,8 @@ export const STAGES: StageConfig[] = [
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 1860,
-        triggerX: 1420,
+        lockMaxX: 1920,
+        triggerX: 1525,
         crates: [
           { kind: 'med_crate', worldX: 1500, worldY: 266 },
           { kind: 'energy_canister', worldX: 1560, worldY: 324 },
@@ -605,9 +619,9 @@ export const STAGES: StageConfig[] = [
       // Wave 4: 5批
       {
         id: 4,
-        lockMinX: 1820,
-        lockMaxX: 2200,
-        triggerX: 1980,
+        lockMinX: 1880,
+        lockMaxX: 2560,
+        triggerX: 2165,
         batches: [
           { id: 1, enemies: [
             { type: 'automaton_beetle', xOffset: 2000, worldY: 270 },
@@ -641,9 +655,9 @@ export const STAGES: StageConfig[] = [
       // Wave 5: Boss
       {
         id: 5,
-        lockMinX: 2160,
-        lockMaxX: 2480,
-        triggerX: 2280,
+        lockMinX: 2520,
+        lockMaxX: 3200,
+        triggerX: 2805,
         isBossWave: true,
         batches: [
           { id: 1, enemies: [
@@ -661,7 +675,7 @@ export const STAGES: StageConfig[] = [
     subtitle: '雅利洛-VI · 章节决战「虚妄之母」',
     theme: 'altar',
     enemyLevel: 20,
-    worldWidth: 1920,
+    worldWidth: 3840,
     description: '最终决战可可利亚：一阶段优先击碎「无尽寒冬冰柱」破除减伤，二阶段全力削韧打断全屏必杀「创世绝响」！',
     rewards: '首通 600 星琼 + 15,000 信用点 · 解锁 Lv.20',
     waves: [
@@ -700,7 +714,7 @@ export const STAGES: StageConfig[] = [
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
-        triggerX: 780,
+        triggerX: 885,
         crates: [
           { kind: 'med_crate', worldX: 880, worldY: 262 },
           { kind: 'energy_canister', worldX: 940, worldY: 324 },
@@ -737,8 +751,8 @@ export const STAGES: StageConfig[] = [
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 1600,
-        triggerX: 1420,
+        lockMaxX: 1920,
+        triggerX: 1525,
         batches: [
           { id: 1, enemies: [
             { type: 'frostspawn', xOffset: 1500, worldY: 270 },
@@ -772,9 +786,9 @@ export const STAGES: StageConfig[] = [
       // Wave 4: 5批
       {
         id: 4,
-        lockMinX: 1560,
-        lockMaxX: 1920,
-        triggerX: 1680,
+        lockMinX: 1880,
+        lockMaxX: 2560,
+        triggerX: 2165,
         batches: [
           { id: 1, enemies: [
             { type: 'frostspawn', xOffset: 1750, worldY: 270 },
@@ -808,9 +822,9 @@ export const STAGES: StageConfig[] = [
       // Wave 5: 5批
       {
         id: 5,
-        lockMinX: 1880,
-        lockMaxX: 2240,
-        triggerX: 1980,
+        lockMinX: 2520,
+        lockMaxX: 3200,
+        triggerX: 2805,
         batches: [
           { id: 1, enemies: [
             { type: 'frostspawn', xOffset: 2050, worldY: 270 },
@@ -844,9 +858,9 @@ export const STAGES: StageConfig[] = [
       // Wave 6: Boss
       {
         id: 6,
-        lockMinX: 2200,
-        lockMaxX: 2560,
-        triggerX: 2320,
+        lockMinX: 3160,
+        lockMaxX: 3840,
+        triggerX: 3445,
         isBossWave: true,
         batches: [
           { id: 1, enemies: [
@@ -863,7 +877,7 @@ export const STAGES: StageConfig[] = [
     subtitle: '雅利洛-VI · 最终决战「星核可可利亚」',
     theme: 'altar',
     enemyLevel: 25,
-    worldWidth: 2240,
+    worldWidth: 3840,
     description: '星核完全觉醒的可可利亚：三阶段形态变化，冰柱召唤频率提升，创世绝响伤害翻倍！',
     rewards: '首通 1000 星琼 + 30,000 信用点 · 解锁 Lv.25',
     waves: [
@@ -907,7 +921,7 @@ export const STAGES: StageConfig[] = [
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
-        triggerX: 780,
+        triggerX: 885,
         crates: [
           { kind: 'med_crate', worldX: 880, worldY: 262 },
           { kind: 'energy_canister', worldX: 940, worldY: 324 },
@@ -945,8 +959,8 @@ export const STAGES: StageConfig[] = [
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 1600,
-        triggerX: 1420,
+        lockMaxX: 1920,
+        triggerX: 1525,
         batches: [
           { id: 1, enemies: [
             { type: 'frostspawn', xOffset: 1500, worldY: 270 },
@@ -980,9 +994,9 @@ export const STAGES: StageConfig[] = [
       // Wave 4: 5批
       {
         id: 4,
-        lockMinX: 1560,
-        lockMaxX: 1920,
-        triggerX: 1680,
+        lockMinX: 1880,
+        lockMaxX: 2560,
+        triggerX: 2165,
         batches: [
           { id: 1, enemies: [
             { type: 'frostspawn', xOffset: 1750, worldY: 270 },
@@ -1016,9 +1030,9 @@ export const STAGES: StageConfig[] = [
       // Wave 5: 5批
       {
         id: 5,
-        lockMinX: 1880,
-        lockMaxX: 2240,
-        triggerX: 1980,
+        lockMinX: 2520,
+        lockMaxX: 3200,
+        triggerX: 2805,
         batches: [
           { id: 1, enemies: [
             { type: 'frostspawn', xOffset: 2050, worldY: 270 },
@@ -1052,9 +1066,9 @@ export const STAGES: StageConfig[] = [
       // Wave 6: Boss
       {
         id: 6,
-        lockMinX: 2200,
-        lockMaxX: 2560,
-        triggerX: 2320,
+        lockMinX: 3160,
+        lockMaxX: 3840,
+        triggerX: 3445,
         isBossWave: true,
         batches: [
           { id: 1, enemies: [
@@ -1071,7 +1085,7 @@ export const STAGES: StageConfig[] = [
     subtitle: '雅利洛-VI · 极寒试炼',
     theme: 'snowfield',
     enemyLevel: 25,
-    worldWidth: 2240,
+    worldWidth: 3200,
     description: '深入永冬岭：滑冰地面惯性增强，小心冰冻陷阱与自爆机器人，关底可可利亚再次登场！',
     rewards: '首通 800 星琼 + 20,000 信用点 · 解锁 Lv.25',
     waves: [
@@ -1110,7 +1124,7 @@ export const STAGES: StageConfig[] = [
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
-        triggerX: 780,
+        triggerX: 885,
         crates: [{ kind: 'med_crate', worldX: 880, worldY: 256 }],
         batches: [
           { id: 1, enemies: [
@@ -1146,7 +1160,7 @@ export const STAGES: StageConfig[] = [
         id: 3,
         lockMinX: 1240,
         lockMaxX: 1920,
-        triggerX: 1420,
+        triggerX: 1525,
         crates: [
           { kind: 'med_crate', worldX: 1520, worldY: 262 },
           { kind: 'energy_canister', worldX: 1580, worldY: 322 },
@@ -1182,9 +1196,9 @@ export const STAGES: StageConfig[] = [
       // Wave 4: 5批
       {
         id: 4,
-        lockMinX: 1820,
-        lockMaxX: 2240,
-        triggerX: 1980,
+        lockMinX: 1880,
+        lockMaxX: 2560,
+        triggerX: 2165,
         batches: [
           { id: 1, enemies: [
             { type: 'healer', xOffset: 2050, worldY: 262 },
@@ -1218,9 +1232,9 @@ export const STAGES: StageConfig[] = [
       // Wave 5: Boss
       {
         id: 5,
-        lockMinX: 2200,
-        lockMaxX: 2560,
-        triggerX: 2320,
+        lockMinX: 2520,
+        lockMaxX: 3200,
+        triggerX: 2805,
         isBossWave: true,
         batches: [
           { id: 1, enemies: [
@@ -1238,7 +1252,7 @@ export const STAGES: StageConfig[] = [
     subtitle: '雅利洛-VI · 史瓦罗的终极防线',
     theme: 'mine',
     enemyLevel: 30,
-    worldWidth: 2560,
+    worldWidth: 3840,
     description: '突破机械聚落：移动平台与激光栅栏交错，自爆机器人成群出现，史瓦罗进入狂暴模式！',
     rewards: '首通 1000 星琼 + 25,000 信用点 · 解锁 Lv.30',
     waves: [
@@ -1282,7 +1296,7 @@ export const STAGES: StageConfig[] = [
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
-        triggerX: 780,
+        triggerX: 885,
         batches: [
           { id: 1, enemies: [
             { type: 'shield_guardian', xOffset: 1020, worldY: 264 },
@@ -1317,8 +1331,8 @@ export const STAGES: StageConfig[] = [
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 1860,
-        triggerX: 1420,
+        lockMaxX: 1920,
+        triggerX: 1525,
         crates: [
           { kind: 'med_crate', worldX: 1500, worldY: 266 },
           { kind: 'energy_canister', worldX: 1560, worldY: 324 },
@@ -1355,9 +1369,9 @@ export const STAGES: StageConfig[] = [
       // Wave 4: 5批
       {
         id: 4,
-        lockMinX: 1820,
-        lockMaxX: 2200,
-        triggerX: 1980,
+        lockMinX: 1880,
+        lockMaxX: 2560,
+        triggerX: 2165,
         batches: [
           { id: 1, enemies: [
             { type: 'automaton_beetle', xOffset: 2000, worldY: 270 },
@@ -1391,9 +1405,9 @@ export const STAGES: StageConfig[] = [
       // Wave 5: 5批
       {
         id: 5,
-        lockMinX: 2160,
-        lockMaxX: 2560,
-        triggerX: 2280,
+        lockMinX: 2520,
+        lockMaxX: 3200,
+        triggerX: 2805,
         batches: [
           { id: 1, enemies: [
             { type: 'exploder_bot', xOffset: 2300, worldY: 270 },
@@ -1427,9 +1441,9 @@ export const STAGES: StageConfig[] = [
       // Wave 6: Boss
       {
         id: 6,
-        lockMinX: 2520,
-        lockMaxX: 2880,
-        triggerX: 2640,
+        lockMinX: 3160,
+        lockMaxX: 3840,
+        triggerX: 3445,
         isBossWave: true,
         batches: [
           { id: 1, enemies: [
@@ -1448,7 +1462,7 @@ export const STAGES: StageConfig[] = [
     subtitle: '星穹列车 · 双 Boss 连战',
     theme: 'altar',
     enemyLevel: 35,
-    worldWidth: 2880,
+    worldWidth: 3200,
     description: '最终试炼：低重力环境下连续迎战史瓦罗与可可利亚，注意氧气补给与太空裂缝！',
     rewards: '首通 1500 星琼 + 50,000 信用点 · 解锁 Lv.35',
     waves: [
@@ -1492,7 +1506,7 @@ export const STAGES: StageConfig[] = [
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
-        triggerX: 780,
+        triggerX: 885,
         crates: [
           { kind: 'med_crate', worldX: 880, worldY: 262 },
           { kind: 'energy_canister', worldX: 940, worldY: 324 },
@@ -1531,7 +1545,7 @@ export const STAGES: StageConfig[] = [
         id: 3,
         lockMinX: 1240,
         lockMaxX: 1920,
-        triggerX: 1420,
+        triggerX: 1525,
         batches: [
           { id: 1, enemies: [
             { type: 'automaton_beetle', xOffset: 1500, worldY: 270 },
@@ -1566,8 +1580,8 @@ export const STAGES: StageConfig[] = [
       {
         id: 4,
         lockMinX: 1880,
-        lockMaxX: 2240,
-        triggerX: 1980,
+        lockMaxX: 2560,
+        triggerX: 2165,
         isBossWave: true,
         batches: [
           { id: 1, enemies: [
@@ -1579,9 +1593,9 @@ export const STAGES: StageConfig[] = [
       // Wave 5: Boss 2（可可利亚）
       {
         id: 5,
-        lockMinX: 2200,
-        lockMaxX: 2880,
-        triggerX: 2320,
+        lockMinX: 2520,
+        lockMaxX: 3200,
+        triggerX: 2805,
         isBossWave: true,
         batches: [
           { id: 1, enemies: [

@@ -45,8 +45,9 @@ import type {
 import { VfxManager } from './VfxManager';
 import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
 import { calcRelicTotalStats } from './relic/types';
-import { calcCharacterStats } from './constants';
+import { SPAWN_MIN_GAP, SPAWN_PADDING, calcCharacterStats } from './constants';
 import { calcTraceBonus } from './trace';
+import { validateStages } from './validateStages';
 
 interface Projectile {
   gfx: Graphics;
@@ -296,6 +297,20 @@ export class GameEngine {
   private initBattleFromStore(): void {
     if (!this.app) return;
     const store = useGameUIStore.getState();
+
+    // dev 模式下校验关卡 wave 区域配置
+    if (store.devFlags.showHitboxes || window.location.search.includes('dev=1')) {
+      const errors = validateStages(STAGES);
+      if (errors.length > 0) {
+        console.error('[validateStages] 关卡配置错误：');
+        for (const e of errors) {
+          console.error(`  ${e.stageId} wave${e.waveIndex}: ${e.message}`);
+        }
+      } else {
+        console.info('[validateStages] 全部关卡 wave 区域配置通过校验');
+      }
+    }
+
     this.stage = STAGES.find((s) => s.id === store.selectedStageId) ?? STAGES[0];
 
     for (const e of this.enemies) {
@@ -433,11 +448,19 @@ export class GameEngine {
     if (!batch) return;
 
     const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
-    for (const def of batch.enemies) {
-      // 使用原始配置位置，但确保在 wave 范围内（考虑玩家可移动区域）
+    // 同批敌人按序号均匀铺开，避免窄区域内重叠成一点
+    const usableWidth = wave.lockMaxX - wave.lockMinX - SPAWN_PADDING * 2;
+    const enemyCount = Math.max(1, batch.enemies.length);
+    const gap = Math.min(SPAWN_MIN_GAP, usableWidth / enemyCount);
+
+    for (let enemyIdx = 0; enemyIdx < batch.enemies.length; enemyIdx += 1) {
+      const def = batch.enemies[enemyIdx];
       const spawnX = Math.max(
-        wave.lockMinX + 50,
-        Math.min(def.xOffset, wave.lockMaxX - 50)
+        wave.lockMinX + SPAWN_PADDING,
+        Math.min(
+          wave.lockMinX + SPAWN_PADDING + gap * enemyIdx + gap / 2 + (def.xOffset - wave.lockMinX) * 0.15,
+          wave.lockMaxX - SPAWN_PADDING
+        )
       );
       const spawnY = Math.max(240, Math.min(def.worldY, 340)); // 限制在可行走区域
 
@@ -625,14 +648,15 @@ export class GameEngine {
 
     const currentWave = this.stage.waves[this.waveIndex];
     const minBoundX = currentWave ? currentWave.lockMinX : 0;
-    // wave 未清完：严格锁在 lockMaxX；清完后：只开放到下一 wave 的触发点
+    // wave 未清完：严格锁在 lockMaxX
+    // wave 清完后：一路开放到下一波区域的右边界，玩家可以走过去触发
     let maxBoundX = this.stage.worldWidth;
     if (currentWave) {
       if (!this.waveCleared) {
         maxBoundX = currentWave.lockMaxX;
       } else if (this.waveIndex < this.stage.waves.length - 1) {
         const nextWave = this.stage.waves[this.waveIndex + 1];
-        maxBoundX = Math.min(this.stage.worldWidth, nextWave.triggerX + 40);
+        maxBoundX = Math.min(this.stage.worldWidth, nextWave.lockMaxX);
       }
     }
 
@@ -2036,11 +2060,19 @@ export class GameEngine {
   private updateCamera(minBoundX: number, maxBoundX: number): void {
     if (!this.player) return;
 
-    // 水平平滑跟随
-    const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
     const minCamX = Math.max(0, minBoundX);
     const maxCamX = Math.max(minCamX, maxBoundX - this.viewportWidth);
-    const clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
+    const spanWidth = maxBoundX - minBoundX;
+
+    let clampedX: number;
+    if (spanWidth < this.viewportWidth * 2) {
+      // 窄区域：摄像机锁死在区域中央，不跟随玩家
+      clampedX = Math.max(minCamX, Math.min(maxCamX, minBoundX + (spanWidth - this.viewportWidth) / 2));
+    } else {
+      // 宽区域：跟随玩家，夹紧在区域内
+      const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
+      clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
+    }
     this.cameraX += (clampedX - this.cameraX) * 0.14;
 
     // 垂直平滑跟随（向下走到边缘时地图向下滚，向上走或跳高时向上滚）
