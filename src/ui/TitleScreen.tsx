@@ -46,38 +46,44 @@ export function TitleScreen() {
         <div className="absolute bottom-20 left-4 w-24 h-12 bg-[#1a202a] rounded-t-lg border border-[#2A7B76]/30" />
         {/* 篝火 */}
         <div className="absolute bottom-16 left-1/2 -translate-x-1/2 w-8 h-8 bg-[#C9A66B]/30 rounded-full animate-pulse" />
+        {/* 帐篷 */}
+        <div className="absolute bottom-24 right-8 w-16 h-10 bg-[#1a202a] border border-[#2A7B76]/20" style={{ clipPath: 'polygon(50% 0%, 0% 100%, 100% 100%)' }} />
+        {/* 角色剪影 */}
+        <div className="absolute bottom-14 left-1/4 w-4 h-6 bg-[#2B303A] rounded-t-full" />
+        <div className="absolute bottom-14 left-1/3 w-4 h-6 bg-[#2B303A] rounded-t-full" />
+        <div className="absolute bottom-14 right-1/4 w-4 h-6 bg-[#2B303A] rounded-t-full" />
       </div>
 
       {/* 顶部栏 */}
-      <div className="relative z-10 flex items-start justify-between p-3">
+      <div className="relative z-10 flex items-start justify-between p-2">
         {/* 左上角：标题 */}
-        <div>
-          <div className="text-2xl sm:text-3xl font-extrabold tracking-widest text-[#F2D18B] drop-shadow-[0_4px_0_#101318]">
+        <div className="shrink-0">
+          <div className="text-xl sm:text-2xl font-extrabold tracking-widest text-[#F2D18B] drop-shadow-[0_4px_0_#101318] leading-tight">
             星穹战纪
           </div>
-          <div className="inline-block bg-red-600 text-white text-xs px-2 py-0.5 rounded mt-1">
+          <div className="inline-block bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded mt-0.5">
             寒潮破阵
           </div>
-          <div className="text-[8px] text-slate-500 mt-1 tracking-wider">
+          <div className="text-[7px] text-slate-500 mt-0.5 tracking-wider">
             STAR RAIL KNIGHTS: WINTER ARCADE
           </div>
-          <div className="text-[7px] text-slate-600">v1.0 ARCADE EDITION</div>
+          <div className="text-[6px] text-slate-600">v1.0 ARCADE EDITION</div>
         </div>
 
         {/* 右上角：玩家状态 */}
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col items-end gap-1 shrink-0">
           {/* 玩家卡片 */}
-          <div className="flex items-center gap-2 bg-[#1b2029]/80 rounded-lg p-2 border border-[#2A7B76]/50">
+          <div className="flex items-center gap-1.5 bg-[#1b2029]/80 rounded-lg p-1.5 border border-[#2A7B76]/50">
             <div
-              className="w-10 h-10 rounded-full border-2 flex items-center justify-center text-sm font-bold"
+              className="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-bold"
               style={{ borderColor: currentChar?.hexAccent, backgroundColor: currentChar?.hexPrimary }}
             >
               {currentChar?.name?.[0]}
             </div>
             <div>
-              <div className="text-xs font-bold text-white">{currentChar?.name}</div>
-              <div className="text-[10px] text-slate-400">Lv.{currentCharSave?.level ?? 1}</div>
-              <div className="w-16 h-1.5 bg-[#1b2029] rounded-full overflow-hidden mt-0.5">
+              <div className="text-[10px] font-bold text-white">{currentChar?.name}</div>
+              <div className="text-[8px] text-slate-400">Lv.{currentCharSave?.level ?? 1}</div>
+              <div className="w-12 h-1 bg-[#1b2029] rounded-full overflow-hidden mt-0.5">
                 <div
                   className="h-full bg-[#48B8B0]"
                   style={{ width: `${Math.min(100, (playerExp / 1000) * 100)}%` }}
@@ -87,13 +93,13 @@ export function TitleScreen() {
           </div>
 
           {/* 货币 */}
-          <div className="flex items-center gap-2 text-[10px]">
+          <div className="flex items-center gap-1.5 text-[9px]">
             <span className="text-[#F2D18B]">✦ {currency.stellarJade}</span>
             <span className="text-[#C9A66B]">◈ {currency.credits}</span>
           </div>
 
           {/* 系统按钮 */}
-          <div className="flex gap-1">
+          <div className="flex gap-0.5">
             <button
               type="button"
               onClick={() => {
@@ -101,14 +107,14 @@ export function TitleScreen() {
                 toggleMute();
                 AudioManager.setMuted(!muted);
               }}
-              className="w-8 h-8 rounded bg-[#1b2029] border border-[#2A7B76]/50 flex items-center justify-center text-xs text-[#F2D18B]"
+              className="w-7 h-7 rounded bg-[#1b2029] border border-[#2A7B76]/50 flex items-center justify-center text-[10px] text-[#F2D18B]"
             >
               {muted ? '🔇' : '🔊'}
             </button>
             <button
               type="button"
               onClick={() => alert('设置功能开发中')}
-              className="w-8 h-8 rounded bg-[#1b2029] border border-[#2A7B76]/50 flex items-center justify-center text-xs text-[#F2D18B]"
+              className="w-7 h-7 rounded bg-[#1b2029] border border-[#2A7B76]/50 flex items-center justify-center text-[10px] text-[#F2D18B]"
             >
               ⚙
             </button>
@@ -116,23 +122,25 @@ export function TitleScreen() {
         </div>
       </div>
 
-      {/* 中央主菜单 */}
-      <div className="relative z-10 flex-1 flex items-center justify-center">
-        <div className="flex flex-col gap-2 w-full max-w-xs px-4">
+      {/* 中央主菜单（右侧） */}
+      <div className="relative z-10 flex-1 flex items-center justify-end pr-4">
+        <div className="flex flex-col gap-1.5 w-48">
           <button
             type="button"
             data-testid="btn-start-campaign"
             onClick={() => handleAction(() => setScreen('STAGE_MAP'))}
-            className="pixel-btn-jade px-6 py-4 text-base font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2"
+            className="pixel-btn-jade px-4 py-3 text-sm font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2 relative"
           >
+            <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent border-l-[8px] border-l-[#C9A66B]" />
             <span>⚔</span>
             <span>开始征战</span>
+            <span className="text-[8px] bg-[#F2D18B] text-black px-1 rounded ml-1">START</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleAction(() => setScreen('ARMORY'))}
-            className="pixel-btn px-6 py-3.5 text-sm font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-2"
+            className="pixel-btn px-4 py-2.5 text-xs font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-2"
           >
             <span>🛡</span>
             <span>武器库整备</span>
@@ -141,7 +149,7 @@ export function TitleScreen() {
           <button
             type="button"
             onClick={() => handleAction(() => setScreen('GACHA'))}
-            className="pixel-btn px-6 py-3.5 text-sm font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-2"
+            className="pixel-btn px-4 py-2.5 text-xs font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-2"
           >
             <span>✦</span>
             <span>光锥跃迁</span>
@@ -150,7 +158,7 @@ export function TitleScreen() {
           <button
             type="button"
             onClick={() => handleAction(() => setScreen('GROWTH'))}
-            className="pixel-btn px-6 py-3.5 text-sm font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-2"
+            className="pixel-btn px-4 py-2.5 text-xs font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-2"
           >
             <span>📈</span>
             <span>角色成长</span>
@@ -160,7 +168,7 @@ export function TitleScreen() {
             <button
               type="button"
               onClick={() => handleAction(() => setModal('DEV_TOOLS'))}
-              className="pixel-btn px-6 py-3.5 text-sm font-bold text-rose-300 cursor-pointer flex items-center justify-center gap-2"
+              className="pixel-btn px-4 py-2.5 text-xs font-bold text-rose-300 cursor-pointer flex items-center justify-center gap-2"
             >
               <span>⚙</span>
               <span>DEV调试模式</span>
@@ -170,7 +178,7 @@ export function TitleScreen() {
           <button
             type="button"
             onClick={() => alert('成就与图鉴功能开发中')}
-            className="pixel-btn px-6 py-3.5 text-sm font-bold text-slate-400 cursor-pointer flex items-center justify-center gap-2"
+            className="pixel-btn px-4 py-2.5 text-xs font-bold text-slate-400 cursor-pointer flex items-center justify-center gap-2"
           >
             <span>🏆</span>
             <span>成就与图鉴</span>
@@ -179,13 +187,13 @@ export function TitleScreen() {
       </div>
 
       {/* 左下角：出战小队预览 */}
-      <div className="relative z-10 p-3">
+      <div className="relative z-10 p-2">
         <button
           type="button"
           onClick={() => handleAction(() => setScreen('STAGE_MAP'))}
-          className="bg-[#1b2029]/80 rounded-lg p-2 border border-[#2A7B76]/50 text-left"
+          className="bg-[#1b2029]/80 rounded-lg p-1.5 border border-[#2A7B76]/50 text-left"
         >
-          <div className="text-[10px] text-slate-400 mb-1">
+          <div className="text-[9px] text-slate-400 mb-0.5">
             出战小队: {selectedSquadIds.map((id) => CHARACTERS[id]?.name).join(' · ')}
           </div>
           <div className="flex gap-1">
@@ -195,11 +203,11 @@ export function TitleScreen() {
               return (
                 <div
                   key={id}
-                  className="w-10 h-10 rounded border-2 flex items-center justify-center text-xs font-bold relative"
+                  className="w-8 h-8 rounded border-2 flex items-center justify-center text-[10px] font-bold relative"
                   style={{ borderColor: char?.hexAccent, backgroundColor: char?.hexPrimary }}
                 >
                   {char?.name?.[0]}
-                  <div className="absolute -bottom-1 -right-1 bg-[#1b2029] text-[7px] px-0.5 rounded text-white">
+                  <div className="absolute -bottom-0.5 -right-0.5 bg-[#1b2029] text-[6px] px-0.5 rounded text-white">
                     {charSave?.level ?? 1}
                   </div>
                 </div>
@@ -210,7 +218,7 @@ export function TitleScreen() {
       </div>
 
       {/* 底部信息栏 */}
-      <div className="relative z-10 flex items-center justify-between px-3 py-2 text-[8px] text-slate-500 border-t border-slate-800">
+      <div className="relative z-10 flex items-center justify-between px-2 py-1.5 text-[7px] text-slate-500 border-t border-slate-800">
         <div>© 2026 Star Rail Knights Project · Beat 'em Up Arcade · Jarilo-VI Chapter</div>
         <div className="text-slate-600">[W/S] 选择 [J] 确定 [ESC] 返回</div>
       </div>
