@@ -1,4 +1,4 @@
-export type ScreenState = 'BOOT' | 'TITLE' | 'STAGE_MAP' | 'ARMORY' | 'GACHA' | 'GROWTH' | 'BATTLE';
+export type ScreenState = 'BOOT' | 'TITLE' | 'STAGE_MAP' | 'ARMORY' | 'GACHA' | 'GROWTH' | 'ACHIEVEMENT' | 'GALLERY' | 'BATTLE';
 
 export type ModalState = 'NONE' | 'PAUSE' | 'VICTORY' | 'DEFEAT' | 'DEV_TOOLS';
 
@@ -34,22 +34,39 @@ export type EnemyType =
 
 export type BattleItemId = 'heal_spray' | 'thaw_agent' | 'energy_drink';
 
-// 突破材料类型
+// 材料类型（突破 + 装备强化）
 export type MaterialId =
+  // 突破材料
   | 'mat_physical_blade'    // 破碎残刃
   | 'mat_wind_feather'      // 风之羽
   | 'mat_ice_core'          // 冰晶核
   | 'mat_fire_heart'        // 熔火之心
   | 'mat_imaginary_shard'   // 虚空碎片
-  | 'mat_quantum_crystal';  // 量子结晶
+  | 'mat_quantum_crystal'   // 量子结晶
+  // 光锥经验材料
+  | 'mat_lc_exp_small'
+  | 'mat_lc_exp_mid'
+  | 'mat_lc_exp_large'
+  // 遗器经验材料
+  | 'mat_relic_exp_small'
+  | 'mat_relic_exp_mid'
+  | 'mat_relic_exp_large'
+  // 洗练石
+  | 'mat_relic_wash_stone';
+
+export type MaterialCategory = 'ascension' | 'lightcone_exp' | 'relic_exp' | 'wash';
 
 export interface MaterialConfig {
   id: MaterialId;
   name: string;
-  element: 'physical' | 'wind' | 'ice' | 'fire' | 'imaginary' | 'quantum';
+  /** 突破材料有属性，装备强化材料为 'none' */
+  element: 'physical' | 'wind' | 'ice' | 'fire' | 'imaginary' | 'quantum' | 'none';
   description: string;
-  sourceStage: string; // 掉落关卡
+  sourceStage: string; // 掉落关卡 / 获取方式
   dropRate: number;    // 掉落概率 0-1
+  category: MaterialCategory;
+  /** 作为经验材料时提供的经验值 */
+  expValue?: number;
 }
 
 export interface BattleItemConfig {

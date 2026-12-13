@@ -46,6 +46,7 @@ import { VfxManager } from './VfxManager';
 import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
 import { calcRelicTotalStats } from './relic/types';
 import { calcCharacterStats } from './constants';
+import { calcTraceBonus } from './trace';
 
 interface Projectile {
   gfx: Graphics;
@@ -1297,9 +1298,29 @@ export class GameEngine {
       }
     }
 
-    const totalAtk = grownStats.atk + equipAtkBonus;
-    const baseCritRate = 0.24 + equipCritRateBonus;
-    const baseCritDmg = 1.5 + equipCritDmgBonus;
+    // 行迹加成（攻击 / 暴击率 / 暴击伤害 / 分技能类型增伤）
+    let traceBonus: Record<string, number> = {};
+    if (saveData) {
+      const charSave = saveData.characters.find((c) => c.id === cfg.id);
+      if (charSave?.traces?.length) {
+        traceBonus = calcTraceBonus(charSave.traces);
+      }
+    }
+    const traceAtkMult = 1 + (traceBonus.atk ?? 0);
+    const traceCritRate = traceBonus.critRate ?? 0;
+    const traceCritDmg = traceBonus.critDmg ?? 0;
+    let traceDmgMult = 1.0;
+    if (payload.kind === 'basic1' || payload.kind === 'basic2' || payload.kind === 'basic3') {
+      traceDmgMult += traceBonus.basicAtkDmg ?? 0;
+    } else if (payload.kind === 'skill1' || payload.kind === 'skill2') {
+      traceDmgMult += traceBonus.skillDmg ?? 0;
+    } else if (payload.kind === 'ultimate') {
+      traceDmgMult += traceBonus.ultDmg ?? 0;
+    }
+
+    const totalAtk = (grownStats.atk + equipAtkBonus) * traceAtkMult;
+    const baseCritRate = Math.min(1, 0.24 + equipCritRateBonus + traceCritRate);
+    const baseCritDmg = 1.5 + equipCritDmgBonus + traceCritDmg;
     const isCrit = payload.isCritGuaranteed || Math.random() < baseCritRate;
 
     let extraMult = 1.0;
@@ -1307,7 +1328,9 @@ export class GameEngine {
       extraMult = 1.6;
     }
 
-    const rawDamage = Math.round(totalAtk * payload.damageMult * extraMult * (isCrit ? baseCritDmg : 1.0));
+    const rawDamage = Math.round(
+      totalAtk * payload.damageMult * extraMult * traceDmgMult * (isCrit ? baseCritDmg : 1.0)
+    );
     const knockDir = enemy.worldX >= this.player.worldX ? 1 : -1;
     const fromFront = (this.player.worldX - enemy.worldX) * enemy.facing > 0;
     const isHeavy =

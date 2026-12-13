@@ -7,6 +7,8 @@ import { ModalOverlay } from './ui/ModalOverlay';
 import { ArmoryScreen } from './ui/ArmoryScreen';
 import { GachaScreen } from './ui/GachaScreen';
 import { CharacterGrowthScreen } from './ui/CharacterGrowthScreen';
+import { AchievementScreen } from './ui/AchievementScreen';
+import { GalleryScreen } from './ui/GalleryScreen';
 import { DialogueBox } from './ui/DialogueBox';
 import { StageMapScreen } from './ui/StageMapScreen';
 import { TitleScreen } from './ui/TitleScreen';
@@ -123,6 +125,8 @@ export function App() {
         {screen === 'ARMORY' && <ArmoryScreen />}
         {screen === 'GACHA' && <GachaScreen />}
         {screen === 'GROWTH' && <CharacterGrowthScreen />}
+        {screen === 'ACHIEVEMENT' && <AchievementScreen onClose={() => useGameUIStore.getState().setScreen('TITLE')} />}
+        {screen === 'GALLERY' && <GalleryScreen onClose={() => useGameUIStore.getState().setScreen('TITLE')} />}
         {screen === 'BATTLE' && (
           <>
             <BattleHUD />

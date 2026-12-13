@@ -1597,6 +1597,7 @@ export const STAGES: StageConfig[] = [
 export const MATERIALS: Record<MaterialId, MaterialConfig> = {
   mat_physical_blade: {
     id: 'mat_physical_blade',
+    category: 'ascension',
     name: '破碎残刃',
     element: 'physical',
     description: '断裂的武器碎片，蕴含物理之力',
@@ -1605,6 +1606,7 @@ export const MATERIALS: Record<MaterialId, MaterialConfig> = {
   },
   mat_wind_feather: {
     id: 'mat_wind_feather',
+    category: 'ascension',
     name: '风之羽',
     element: 'wind',
     description: '轻盈的风之羽毛，随风飘散',
@@ -1613,6 +1615,7 @@ export const MATERIALS: Record<MaterialId, MaterialConfig> = {
   },
   mat_ice_core: {
     id: 'mat_ice_core',
+    category: 'ascension',
     name: '冰晶核',
     element: 'ice',
     description: '永冻冰晶的核心，寒气逼人',
@@ -1621,6 +1624,7 @@ export const MATERIALS: Record<MaterialId, MaterialConfig> = {
   },
   mat_fire_heart: {
     id: 'mat_fire_heart',
+    category: 'ascension',
     name: '熔火之心',
     element: 'fire',
     description: '燃烧的熔火核心，炽热无比',
@@ -1629,6 +1633,7 @@ export const MATERIALS: Record<MaterialId, MaterialConfig> = {
   },
   mat_imaginary_shard: {
     id: 'mat_imaginary_shard',
+    category: 'ascension',
     name: '虚空碎片',
     element: 'imaginary',
     description: '来自虚数的碎片，扭曲现实',
@@ -1637,11 +1642,87 @@ export const MATERIALS: Record<MaterialId, MaterialConfig> = {
   },
   mat_quantum_crystal: {
     id: 'mat_quantum_crystal',
+    category: 'ascension',
     name: '量子结晶',
     element: 'quantum',
     description: '量子态的结晶体，闪烁不定',
     sourceStage: '2-3',
     dropRate: 0.25,
+  },
+
+  // ===== 光锥经验材料 =====
+  mat_lc_exp_small: {
+    id: 'mat_lc_exp_small',
+    name: '光锥经验·小',
+    element: 'none',
+    description: '分解 3★ 光锥获得',
+    sourceStage: '分解光锥',
+    dropRate: 1,
+    category: 'lightcone_exp',
+    expValue: 500,
+  },
+  mat_lc_exp_mid: {
+    id: 'mat_lc_exp_mid',
+    name: '光锥经验·中',
+    element: 'none',
+    description: '分解 4★ 光锥获得',
+    sourceStage: '分解光锥',
+    dropRate: 1,
+    category: 'lightcone_exp',
+    expValue: 2000,
+  },
+  mat_lc_exp_large: {
+    id: 'mat_lc_exp_large',
+    name: '光锥经验·大',
+    element: 'none',
+    description: '分解 5★ 光锥获得',
+    sourceStage: '分解光锥',
+    dropRate: 1,
+    category: 'lightcone_exp',
+    expValue: 8000,
+  },
+
+  // ===== 遗器经验材料 =====
+  mat_relic_exp_small: {
+    id: 'mat_relic_exp_small',
+    name: '遗器经验·小',
+    element: 'none',
+    description: '分解 3★ 遗器获得',
+    sourceStage: '分解遗器',
+    dropRate: 1,
+    category: 'relic_exp',
+    expValue: 500,
+  },
+  mat_relic_exp_mid: {
+    id: 'mat_relic_exp_mid',
+    name: '遗器经验·中',
+    element: 'none',
+    description: '分解 4★ 遗器获得',
+    sourceStage: '分解遗器',
+    dropRate: 1,
+    category: 'relic_exp',
+    expValue: 2000,
+  },
+  mat_relic_exp_large: {
+    id: 'mat_relic_exp_large',
+    name: '遗器经验·大',
+    element: 'none',
+    description: '分解 5★ 遗器获得',
+    sourceStage: '分解遗器',
+    dropRate: 1,
+    category: 'relic_exp',
+    expValue: 8000,
+  },
+
+  // ===== 洗练石 =====
+  mat_relic_wash_stone: {
+    id: 'mat_relic_wash_stone',
+    name: '洗练石',
+    element: 'none',
+    description: '分解 5★ 遗器获得，可重置遗器副属性',
+    sourceStage: '分解遗器',
+    dropRate: 1,
+    category: 'wash',
   },
 };
 

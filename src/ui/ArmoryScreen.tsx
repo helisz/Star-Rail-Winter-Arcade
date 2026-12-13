@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AudioManager } from '../game/AudioManager';
 import { useGameUIStore } from '../store/useGameUIStore';
 import { LIGHT_CONES, calcLightConeStats } from '../game/lightcone/types';
@@ -16,12 +16,26 @@ export function ArmoryScreen() {
   const equipRelic = useGameUIStore((s) => s.equipRelic);
   const toggleSquadMember = useGameUIStore((s) => s.toggleSquadMember);
   const selectedSquadIds = useGameUIStore((s) => s.selectedSquadIds);
+  const upgradeLightCone = useGameUIStore((s) => s.upgradeLightCone);
+  const upgradeRelic = useGameUIStore((s) => s.upgradeRelic);
+  const dismantleLightCone = useGameUIStore((s) => s.dismantleLightCone);
+  const dismantleRelic = useGameUIStore((s) => s.dismantleRelic);
+  const superimposeLightCone = useGameUIStore((s) => s.superimposeLightCone);
+  const washRelic = useGameUIStore((s) => s.washRelic);
 
   const [activeTab, setActiveTab] = useState<TabType>('lightcone');
   const [selectedChar, setSelectedChar] = useState<CharacterId>('trailblazer');
   const [relicFilter, setRelicFilter] = useState<RelicFilter>('all');
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [equipToast, setEquipToast] = useState<string | null>(null);
   const [showItemDetail, setShowItemDetail] = useState<{ type: 'lightcone' | 'relic'; id: string } | null>(null);
+
+  // 3 秒后自动清除提示
+  useEffect(() => {
+    if (!equipToast) return;
+    const t = setTimeout(() => setEquipToast(null), 3000);
+    return () => clearTimeout(t);
+  }, [equipToast]);
 
   const characters = saveData?.characters ?? [];
   const lightCones = saveData?.inventory.lightCones ?? [];
@@ -136,64 +150,44 @@ export function ArmoryScreen() {
   };
 
   // 强化装备
+  // 强化（消耗对应稀有度的经验材料 + 信用点）
   const handleUpgradeEquip = (type: 'lightcone' | 'relic', id: string) => {
-    if (!saveData) return;
-    const newData = { ...saveData };
-    const cost = 500;
-
-    if (newData.currency.credits < cost) {
-      alert('信用点不足！');
-      return;
-    }
-
-    if (type === 'lightcone') {
-      const lc = newData.inventory.lightCones.find((l) => l.id === id);
-      const lcConfig = LIGHT_CONES[id];
-      if (lc && lcConfig && lc.level < 60) {
-        newData.currency.credits -= cost;
-        lc.level += 1;
-      }
-    } else {
-      const relic = newData.inventory.relics.find((r) => r.id === id);
-      if (relic && relic.level < (relic.rarity === 3 ? 9 : relic.rarity === 4 ? 12 : 15)) {
-        newData.currency.credits -= cost;
-        relic.level += 1;
-        // 强化主属性
-        relic.mainStat.value = Math.floor(relic.mainStat.value * 1.15);
-      }
-    }
-
-    useGameUIStore.setState({ saveData: newData });
-    AudioManager.playSfx('ui_click');
+    const result =
+      type === 'lightcone' ? upgradeLightCone(id) : upgradeRelic(id);
+    AudioManager.playSfx(result.ok ? 'ui_click' : 'ui_click');
+    setEquipToast(result.message);
   };
 
-  // 分解装备
+  // 分解（产出经验材料，5★ 遗器额外产出洗练石）
   const handleSalvage = (type: 'lightcone' | 'relic', id: string) => {
-    if (!saveData) return;
-    const newData = { ...saveData };
-
-    if (type === 'lightcone') {
-      const idx = newData.inventory.lightCones.findIndex((l) => l.id === id);
-      if (idx >= 0) {
-        const lc = newData.inventory.lightCones[idx];
-        const lcConfig = LIGHT_CONES[lc.id];
-        const value = lcConfig?.rarity === 5 ? 5000 : lcConfig?.rarity === 4 ? 1500 : 500;
-        newData.currency.credits += value;
-        newData.inventory.lightCones.splice(idx, 1);
-      }
-    } else {
-      const idx = newData.inventory.relics.findIndex((r) => r.id === id);
-      if (idx >= 0) {
-        const relic = newData.inventory.relics[idx];
-        const value = relic.rarity === 5 ? 5000 : relic.rarity === 4 ? 1500 : 500;
-        newData.currency.credits += value;
-        newData.inventory.relics.splice(idx, 1);
-      }
-    }
-
-    useGameUIStore.setState({ saveData: newData });
+    const result =
+      type === 'lightcone' ? dismantleLightCone(id) : dismantleRelic(id);
     AudioManager.playSfx('ui_click');
+    setEquipToast(result.message);
     setShowItemDetail(null);
+  };
+
+  // 洗练遗器副属性
+  const handleWashRelic = (id: string) => {
+    const result = washRelic(id);
+    AudioManager.playSfx(result.ok ? 'ui_click' : 'ui_click');
+    setEquipToast(result.message);
+  };
+
+  // 叠影（消耗背包中同名光锥）
+  const handleSuperimpose = (id: string) => {
+    const dup = lightCones.find((l) => l.id === id && l !== lightCones.find((x) => x.id === id));
+    const sameIdDuplicates = lightCones.filter((l) => l.id === id);
+    const target = sameIdDuplicates[0];
+    const material = lightCones.find((l) => l.id === id && l !== target);
+    if (!target || !material) {
+      setEquipToast('需要 2 张同名光锥才能叠影');
+      return;
+    }
+    const result = superimposeLightCone(target.id, material.id);
+    AudioManager.playSfx('ui_click');
+    setEquipToast(result.message);
+    void dup;
   };
 
   // 过滤遗器
@@ -607,6 +601,15 @@ export function ArmoryScreen() {
                           {isEquipped ? '卸下' : '装备'}
                         </button>
                       </div>
+                      {lightCones.filter((l) => l.id === saveLc.id).length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => handleSuperimpose(saveLc.id)}
+                          className="w-full py-1 bg-[#6b21a8] text-white text-[10px] rounded"
+                        >
+                          叠影 {saveLc.superimposition}/5
+                        </button>
+                      )}
                       {!isEquipped && (
                         <button
                           type="button"
@@ -665,6 +668,13 @@ export function ArmoryScreen() {
                           {isEquipped ? '卸下' : '装备'}
                         </button>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => handleWashRelic(relic.id)}
+                        className="w-full py-1 bg-[#0e7490] text-white text-[10px] rounded"
+                      >
+                        洗练（洗练石 ×{materials.mat_relic_wash_stone ?? 0}）
+                      </button>
                       {!isEquipped && (
                         <button
                           type="button"
@@ -682,6 +692,13 @@ export function ArmoryScreen() {
           )}
         </div>
       </div>
+
+      {/* 操作结果提示 */}
+      {equipToast && (
+        <div className="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 bg-[#1b2029] border border-[#C9A66B] rounded text-xs text-[#F2D18B] shadow-lg">
+          {equipToast}
+        </div>
+      )}
 
       {/* 升级/突破弹窗 */}
       {showUpgradeModal && currentChar && cfg && (

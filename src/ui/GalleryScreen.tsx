@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useGameUIStore } from '../store/useGameUIStore';
-import { CHARACTERS } from '../game/constants';
+import { CHARACTERS, STAGES } from '../game/constants';
 import { LIGHT_CONES } from '../game/lightcone/types';
 
 type GalleryTab = 'characters' | 'enemies' | 'lightcones' | 'story';
@@ -25,6 +25,19 @@ export const GalleryScreen: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
   const unlockedChars = saveData?.characters.map((c) => c.id) || [];
   const unlockedLightCones = saveData?.inventory.lightCones.map((lc) => lc.id) || [];
+
+  // 已通关关卡中的敌人视为已击败
+  const clearedStageIds = new Set(
+    (saveData?.stages ?? []).filter((s) => s.cleared).map((s) => s.stageId)
+  );
+  const defeatedEnemies = Array.from(
+    new Set(
+      STAGES.filter((st) => clearedStageIds.has(st.id))
+        .flatMap((st) => st.waves)
+        .flatMap((w) => w.batches)
+        .flatMap((b) => b.enemies.map((e) => e.type as string))
+    )
+  );
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80">
@@ -94,8 +107,8 @@ export const GalleryScreen: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           {activeTab === 'enemies' && (
             <div className="grid grid-cols-4 gap-3">
               {ENEMY_LIST.map((enemy) => {
-                // 敌人需要击败后才显示详细信息（简化：全部显示）
-                const unlocked = true;
+                // 敌人需击败后才解锁详细信息
+                const unlocked = defeatedEnemies.includes(enemy.id);
                 return (
                   <div
                     key={enemy.id}

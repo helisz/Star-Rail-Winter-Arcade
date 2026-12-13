@@ -3,10 +3,13 @@ import {
   CHARACTERS,
   DEFAULT_SQUAD,
   INITIAL_SP,
+  MATERIALS,
   STAGES,
   getMaxLevel,
   getExpNeeded,
 } from '../game/constants';
+import { LIGHT_CONES } from '../game/lightcone/types';
+import { SUB_STAT_POOL } from '../game/relic/types';
 import type {
   BattleItemId,
   BattleItemSlot,
@@ -165,6 +168,13 @@ export interface GameUIStore {
   equipLightCone: (characterId: string, lightConeId: string | null) => void;
   equipRelic: (characterId: string, slot: number, relicId: string | null) => void;
   updateCharacterTrace: (characterId: string, traces: number[], tracePoints: number) => void;
+  addMaterial: (materialId: string, count: number) => void;
+  upgradeLightCone: (lightConeId: string) => { ok: boolean; message: string };
+  upgradeRelic: (relicInstanceId: string) => { ok: boolean; message: string };
+  dismantleLightCone: (lightConeId: string) => { ok: boolean; message: string };
+  dismantleRelic: (relicInstanceId: string) => { ok: boolean; message: string };
+  superimposeLightCone: (lightConeId: string, materialLightConeId: string) => { ok: boolean; message: string };
+  washRelic: (relicInstanceId: string) => { ok: boolean; message: string };
   recordStageClear: (stageId: string, time: number, combo: number, rating: 'S' | 'A' | 'B' | 'C') => void;
   performGacha: (count: number) => Promise<import('../game/gacha/GachaSystem').GachaResult[]>;
 }
@@ -434,6 +444,192 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
       set({ saveData: newData });
       saveManager.save(newData);
     }
+  },
+
+  addMaterial: (materialId, count) => {
+    const { saveData } = get();
+    if (!saveData) return;
+    const newData = { ...saveData };
+    newData.inventory.materials = {
+      ...newData.inventory.materials,
+      [materialId]: (newData.inventory.materials[materialId] ?? 0) + count,
+    };
+    set({ saveData: newData });
+    saveManager.save(newData);
+  },
+
+  upgradeLightCone: (lightConeId) => {
+    const { saveData } = get();
+    if (!saveData) return { ok: false, message: '存档未加载' };
+    const lc = saveData.inventory.lightCones.find((x) => x.id === lightConeId);
+    if (!lc) return { ok: false, message: '光锥不存在' };
+    const cfg = LIGHT_CONES[lightConeId];
+    if (!cfg) return { ok: false, message: '光锥配置缺失' };
+
+    const maxLv = cfg.rarity === 3 ? 9 : cfg.rarity === 4 ? 12 : 15;
+    if (lc.level >= maxLv) return { ok: false, message: `已达等级上限 Lv.${maxLv}` };
+
+    // 按稀有度决定所需材料：3★ 用小，4★ 用中，5★ 用大
+    const matId =
+      cfg.rarity === 3 ? 'mat_lc_exp_small' : cfg.rarity === 4 ? 'mat_lc_exp_mid' : 'mat_lc_exp_large';
+    const ownMaterial = saveData.inventory.materials[matId] ?? 0;
+    const creditsCost = lc.level * 100;
+    if (ownMaterial < 1) return { ok: false, message: `缺少 ${MATERIALS[matId].name}` };
+    if (saveData.currency.credits < creditsCost) return { ok: false, message: '信用点不足' };
+
+    const newData = { ...saveData };
+    newData.inventory.materials = { ...newData.inventory.materials, [matId]: ownMaterial - 1 };
+    newData.currency = { ...newData.currency, credits: newData.currency.credits - creditsCost };
+    const target = newData.inventory.lightCones.find((x) => x.id === lightConeId)!;
+    target.level = Math.min(maxLv, target.level + 1);
+    set({ saveData: newData });
+    saveManager.save(newData);
+    return { ok: true, message: `${cfg.name} 强化至 Lv.${target.level}` };
+  },
+
+  upgradeRelic: (relicInstanceId) => {
+    const { saveData } = get();
+    if (!saveData) return { ok: false, message: '存档未加载' };
+    const relic = saveData.inventory.relics.find((x) => x.id === relicInstanceId);
+    if (!relic) return { ok: false, message: '遗器不存在' };
+
+    const maxLv = relic.rarity === 3 ? 9 : relic.rarity === 4 ? 12 : 15;
+    if (relic.level >= maxLv) return { ok: false, message: `已达等级上限 Lv.${maxLv}` };
+
+    const matId =
+      relic.rarity === 3
+        ? 'mat_relic_exp_small'
+        : relic.rarity === 4
+          ? 'mat_relic_exp_mid'
+          : 'mat_relic_exp_large';
+    const ownMaterial = saveData.inventory.materials[matId] ?? 0;
+    const creditsCost = relic.level * 100;
+    if (ownMaterial < 1) return { ok: false, message: `缺少 ${MATERIALS[matId].name}` };
+    if (saveData.currency.credits < creditsCost) return { ok: false, message: '信用点不足' };
+
+    const newData = { ...saveData };
+    newData.inventory.materials = { ...newData.inventory.materials, [matId]: ownMaterial - 1 };
+    newData.currency = { ...newData.currency, credits: newData.currency.credits - creditsCost };
+    const target = newData.inventory.relics.find((x) => x.id === relicInstanceId)!;
+    target.level = Math.min(maxLv, target.level + 1);
+    set({ saveData: newData });
+    saveManager.save(newData);
+    return { ok: true, message: `遗器强化至 Lv.${target.level}` };
+  },
+
+  dismantleLightCone: (lightConeId) => {
+    const { saveData } = get();
+    if (!saveData) return { ok: false, message: '存档未加载' };
+    const lc = saveData.inventory.lightCones.find((x) => x.id === lightConeId);
+    if (!lc) return { ok: false, message: '光锥不存在' };
+    const cfg = LIGHT_CONES[lightConeId];
+    if (!cfg) return { ok: false, message: '光锥配置缺失' };
+
+    const matId =
+      cfg.rarity === 3 ? 'mat_lc_exp_small' : cfg.rarity === 4 ? 'mat_lc_exp_mid' : 'mat_lc_exp_large';
+    const newData = { ...saveData };
+    newData.inventory.lightCones = newData.inventory.lightCones.filter((x) => x.id !== lightConeId);
+    newData.inventory.materials = {
+      ...newData.inventory.materials,
+      [matId]: (newData.inventory.materials[matId] ?? 0) + 1,
+    };
+    // 卸下已装备该光锥的角色
+    for (const c of newData.characters) {
+      if (c.equippedLightCone === lightConeId) c.equippedLightCone = null;
+    }
+    set({ saveData: newData });
+    saveManager.save(newData);
+    return { ok: true, message: `分解 ${cfg.name}，获得 ${MATERIALS[matId].name} ×1` };
+  },
+
+  dismantleRelic: (relicInstanceId) => {
+    const { saveData } = get();
+    if (!saveData) return { ok: false, message: '存档未加载' };
+    const relic = saveData.inventory.relics.find((x) => x.id === relicInstanceId);
+    if (!relic) return { ok: false, message: '遗器不存在' };
+
+    const matId =
+      relic.rarity === 3
+        ? 'mat_relic_exp_small'
+        : relic.rarity === 4
+          ? 'mat_relic_exp_mid'
+          : 'mat_relic_exp_large';
+    const newData = { ...saveData };
+    newData.inventory.relics = newData.inventory.relics.filter((x) => x.id !== relicInstanceId);
+    newData.inventory.materials = {
+      ...newData.inventory.materials,
+      [matId]: (newData.inventory.materials[matId] ?? 0) + 1,
+    };
+    // 5★ 遗器额外产出洗练石
+    if (relic.rarity === 5) {
+      newData.inventory.materials = {
+        ...newData.inventory.materials,
+        mat_relic_wash_stone: (newData.inventory.materials.mat_relic_wash_stone ?? 0) + 1,
+      };
+    }
+    // 卸下已装备该遗器的角色
+    for (const c of newData.characters) {
+      c.equippedRelics = c.equippedRelics.map((r) => (r === relicInstanceId ? null : r));
+    }
+    set({ saveData: newData });
+    saveManager.save(newData);
+    const extra = relic.rarity === 5 ? ' + 洗练石 ×1' : '';
+    return { ok: true, message: `分解遗器，获得 ${MATERIALS[matId].name} ×1${extra}` };
+  },
+
+  superimposeLightCone: (lightConeId, materialLightConeId) => {
+    const { saveData } = get();
+    if (!saveData) return { ok: false, message: '存档未加载' };
+    if (lightConeId === materialLightConeId) return { ok: false, message: '不能用自己叠影' };
+    const target = saveData.inventory.lightCones.find((x) => x.id === lightConeId);
+    const material = saveData.inventory.lightCones.find((x) => x.id === materialLightConeId);
+    if (!target || !material) return { ok: false, message: '光锥不存在' };
+    if (target.superimposition >= 5) return { ok: false, message: '叠影已满级' };
+
+    const newData = { ...saveData };
+    const t = newData.inventory.lightCones.find((x) => x.id === lightConeId)!;
+    t.superimposition = Math.min(5, t.superimposition + 1);
+    newData.inventory.lightCones = newData.inventory.lightCones.filter(
+      (x) => x.id !== materialLightConeId
+    );
+    for (const c of newData.characters) {
+      if (c.equippedLightCone === materialLightConeId) c.equippedLightCone = null;
+    }
+    set({ saveData: newData });
+    saveManager.save(newData);
+    return { ok: true, message: `叠影提升至 ${t.superimposition} 阶` };
+  },
+
+  washRelic: (relicInstanceId) => {
+    const { saveData } = get();
+    if (!saveData) return { ok: false, message: '存档未加载' };
+    const relic = saveData.inventory.relics.find((x) => x.id === relicInstanceId);
+    if (!relic) return { ok: false, message: '遗器不存在' };
+    if ((saveData.inventory.materials.mat_relic_wash_stone ?? 0) < 1) {
+      return { ok: false, message: '缺少洗练石' };
+    }
+
+    // 重新生成副属性（主属性不变）
+    const subCount = relic.rarity === 3 ? 2 : relic.rarity === 4 ? 3 : 4;
+    const used = new Set<string>([relic.mainStat.type]);
+    const subStats: { type: string; value: number }[] = [];
+    while (subStats.length < subCount) {
+      const t = SUB_STAT_POOL[Math.floor(Math.random() * SUB_STAT_POOL.length)];
+      if (used.has(t)) continue;
+      used.add(t);
+      subStats.push({ type: t, value: Math.round((0.05 + Math.random() * 0.2) * 1000) / 10 });
+    }
+
+    const newData = { ...saveData };
+    newData.inventory.materials = {
+      ...newData.inventory.materials,
+      mat_relic_wash_stone: (newData.inventory.materials.mat_relic_wash_stone ?? 0) - 1,
+    };
+    const target = newData.inventory.relics.find((x) => x.id === relicInstanceId)!;
+    target.subStats = subStats;
+    set({ saveData: newData });
+    saveManager.save(newData);
+    return { ok: true, message: '洗练完成，副属性已重置' };
   },
 
   recordStageClear: (stageId, time, combo, rating) => {

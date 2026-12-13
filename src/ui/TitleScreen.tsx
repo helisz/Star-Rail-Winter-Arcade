@@ -147,11 +147,20 @@ export function TitleScreen() {
 
             <button
               type="button"
-              onClick={() => alert('成就与图鉴功能开发中')}
-              className={`pixel-btn px-3 py-2 text-xs font-bold text-slate-400 cursor-pointer flex items-center justify-center gap-1.5 ${isDevEnabled ? 'flex-1' : 'w-full'}`}
+              onClick={() => handleAction(() => setScreen('ACHIEVEMENT'))}
+              className="pixel-btn flex-1 px-3 py-2 text-xs font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-1.5"
             >
               <span>🏆</span>
-              <span>成就与图鉴</span>
+              <span>成就</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAction(() => setScreen('GALLERY'))}
+              className="pixel-btn flex-1 px-3 py-2 text-xs font-bold text-[#48B8B0] cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <span>📖</span>
+              <span>图鉴</span>
             </button>
           </div>
         </div>
