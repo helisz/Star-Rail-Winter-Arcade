@@ -236,15 +236,40 @@ export class GameEngine {
     host.innerHTML = '';
     host.appendChild(canvas);
 
+    this.groundEffectLayer.zIndex = 5;
     this.worldContainer.addChild(this.groundEffectLayer);
 
     this.entityLayer.sortableChildren = true;
+    this.entityLayer.zIndex = 10;
+    this.worldContainer.sortableChildren = true;
     this.worldContainer.addChild(this.entityLayer);
 
     this.vfx = new VfxManager();
+    this.vfx.container.zIndex = 20;
     this.worldContainer.addChild(this.vfx.container);
 
     this.fxLayer = new PixiFxLayer();
+
+    // dev 自检钩子：__fxDebug() 返回特效层状态，__fxSpawn() 手动触发一个特效
+    if (typeof window !== 'undefined') {
+      (window as unknown as Record<string, unknown>).__fxDebug = () => {
+        const snap = this.fxLayer?.debugSnapshot();
+        return {
+          ...snap,
+          playerX: this.player ? Math.round(this.player.worldX) : null,
+          waveIndex: this.waveIndex,
+          waveCleared: this.waveCleared,
+          enemies: this.enemies.filter((e) => e.isAlive()).length,
+        };
+      };
+      (window as unknown as Record<string, unknown>).__fxSpawn = (id = 'impacts/hit-spark', px?: number, py?: number) => {
+        const x = px ?? (this.player ? this.player.worldX : 300);
+        const y = py ?? (this.player ? this.player.worldY - 40 : 260);
+        return this.fxLayer
+          ?.spawn({ effectId: id, x, y, palette: 'ice', layer: 'front' }, this.worldContainer)
+          .then((s) => (s ? `spawned ${id} at ${x},${y}` : `FAILED ${id}`));
+      };
+    }
 
     this.debugBoundsGfx.zIndex = 9998;
     this.worldContainer.addChild(this.debugBoundsGfx);
@@ -2135,10 +2160,10 @@ export class GameEngine {
       }
     }
 
-    // 进入下一 wave：本波已清完 + 玩家走到下一波触发点
+    // 进入下一 wave：本波已清完 + 玩家踏入下一波区域即可开始（不必走到区域中间）
     if (this.waveCleared && this.waveIndex < this.stage.waves.length - 1) {
       const nextWave = this.stage.waves[this.waveIndex + 1];
-      if (this.player.worldX >= nextWave.triggerX) {
+      if (this.player.worldX >= nextWave.lockMinX + 40) {
         // 切换前清空残留队列与预告计数，避免跨波串刷
         this.spawnQueue = [];
         this.spawnCooldown = 0;

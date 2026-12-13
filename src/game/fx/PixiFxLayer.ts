@@ -1,5 +1,5 @@
 import { createFrame, clearFrame, createFx, composite } from 'pixelfx';
-import { Sprite, Texture } from 'pixi.js';
+import { CanvasSource, Sprite, Texture } from 'pixi.js';
 
 /** 品牌调色板：暗 → 亮 渐变 ramp */
 export const PALETTES = {
@@ -169,8 +169,18 @@ export class PixiFxLayer {
     const ctx = canvas.getContext('2d')!;
     const imageData = ctx.createImageData(w, h);
 
-    const texture = Texture.from(canvas);
-    texture.source.scaleMode = 'nearest';
+    // 用 CanvasSource 显式创建纹理源，并立刻绘制首帧，避免首帧全透明
+    const source = new CanvasSource({ resource: canvas, scaleMode: 'nearest' });
+    const texture = new Texture({ source });
+
+    // 首帧渲染
+    fx.update(0);
+    clearFrame(frame);
+    fx.draw(frame, 'back');
+    fx.draw(frame, 'front');
+    composite(frame, imageData.data, null);
+    ctx.putImageData(imageData, 0, 0);
+    source.update();
 
     const sprite = new Sprite(texture);
     // 把特效原点 (ox, oy) 对齐到世界坐标 (x, y)
@@ -179,7 +189,8 @@ export class PixiFxLayer {
     sprite.y = opts.y;
     const s = opts.scale ?? 1;
     sprite.scale.set(s);
-    sprite.zIndex = opts.layer === 'back' ? -1 : 100;
+    // 15 = 在实体层(10)之上、VFX 层(20)之下
+    sprite.zIndex = opts.layer === 'back' ? 8 : 15;
 
     if (parent) parent.addChild(sprite);
 
@@ -201,6 +212,30 @@ export class PixiFxLayer {
   /** 当前活动特效数量 */
   public get count(): number {
     return this.active.length;
+  }
+
+  /** 调试自检：返回所有活动特效的状态 */
+  public debugSnapshot() {
+    return {
+      count: this.active.length,
+      items: this.active.map((a) => {
+        const b = a.sprite.getBounds();
+        return {
+          effect: a.effectId,
+          x: Math.round(a.sprite.x),
+          y: Math.round(a.sprite.y),
+          visible: a.sprite.visible,
+          alpha: a.sprite.alpha,
+          width: Math.round(a.sprite.width),
+          height: Math.round(a.sprite.height),
+          onScreen: b.width > 0 && b.height > 0,
+          zIndex: a.sprite.zIndex,
+          parent: a.sprite.parent ? 'yes' : 'NO PARENT',
+          t: Number(a.fx.t.toFixed(2)),
+          done: a.fx.done(),
+        };
+      }),
+    };
   }
 
   /** 清空所有特效（切关/重开时调用） */
