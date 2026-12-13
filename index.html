@@ -7,6 +7,15 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>星穹战纪：寒潮破阵 | Star Rail Winter Arcade</title>
+
+    <!-- PWA：iOS 只能通过「添加到主屏幕 + standalone」去掉浏览器 UI，这是真全屏的唯一途径 -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="星穹战纪" />
+    <meta name="theme-color" content="#041018" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
   </head>
   <body class="bg-[#1b1f27] text-slate-100 overflow-hidden select-none">
     <div id="root"></div>

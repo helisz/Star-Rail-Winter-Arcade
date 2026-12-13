@@ -115,18 +115,34 @@ export function DevPanel() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      <div className="bg-[#1b2029] border-2 border-[#c9a66b] rounded-lg p-3 max-w-md w-full max-h-[70dvh] overflow-y-auto overscroll-contain text-xs">
-        <div className="flex justify-between items-center mb-3">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)',
+        paddingLeft: 'calc(env(safe-area-inset-left, 0px) + 8px)',
+        paddingRight: 'calc(env(safe-area-inset-right, 0px) + 8px)',
+      }}
+      onClick={() => setIsOpen(false)}
+    >
+      {/* 三段式：标题栏固定 / 正文滚动 / 底栏固定，横屏小屏也不会丢关闭键 */}
+      <div
+        className="bg-[#1b2029] border-2 border-[#c9a66b] rounded-lg flex flex-col w-full max-w-md overflow-hidden max-h-full"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* 固定标题栏 */}
+        <div className="flex justify-between items-center px-3 py-2 border-b border-[#c9a66b]/40 shrink-0">
           <h2 className="text-sm font-bold text-[#f2d18b]">DEV 调试面板</h2>
           <button
-            className="px-2 py-0.5 bg-red-600 text-white text-[10px] rounded"
+            className="px-3 py-1 bg-red-600 text-white text-[11px] rounded"
             onClick={() => setIsOpen(false)}
           >
             关闭
           </button>
         </div>
 
+        {/* 正文滚动区 */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-2 text-xs">
         {/* 作弊开关 */}
         <section className="mb-3">
           <h3 className="text-xs font-bold text-[#48b8b0] mb-1">作弊开关</h3>
@@ -328,13 +344,24 @@ export function DevPanel() {
 
         {/* 存档信息 */}
         {saveData && (
-          <section className="text-[9px] text-slate-500 border-t border-slate-700 pt-1">
+          <section className="text-[9px] text-slate-500">
             <div>存档版本: {saveData.version}</div>
             <div>总抽数: {saveData.gacha.totalPulls}</div>
             <div>5★ 保底: {50 - saveData.gacha.pity5Star} 抽内</div>
             <div>4★ 保底: {10 - saveData.gacha.pity4Star} 抽内</div>
           </section>
         )}
+        </div>
+
+        {/* 固定底栏：横屏小屏也能随时关掉 */}
+        <div className="shrink-0 px-3 py-2 border-t border-[#c9a66b]/40">
+          <button
+            className="w-full py-2 bg-[#333c4a] text-white text-xs font-bold rounded"
+            onClick={() => setIsOpen(false)}
+          >
+            关闭面板
+          </button>
+        </div>
       </div>
     </div>
   );
