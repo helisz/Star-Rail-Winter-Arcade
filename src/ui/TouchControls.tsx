@@ -7,34 +7,69 @@ interface TouchControlsProps {
   inputManager: InputManager | null;
 }
 
-// ==================== 几何常量（放大 1.3 倍） ====================
-const D0 = 125;          // 主攻击键直径（96 * 1.3）
-const D1 = 70;           // 技能键直径（54 * 1.3）
-const D2 = 60;           // 辅助键直径（46 * 1.3）
+// ==================== 几何常量（统一 65% 尺寸） ====================
+const D0 = 45;           // 主攻击键直径（与其他按钮一致）
+const D1 = 45;           // 技能键直径（70 * 0.65）
 
-// 轨道半径（保持不变，只放大按钮）
-const ORBIT_R1 = 110;    // 内环轨道半径
-const ORBIT_R2 = 170;    // 外环轨道半径
+// 轨道半径（保持不变）
+const ORBIT_R1 = 110;
 
 // ==================== 极坐标计算 ====================
 interface PolarPosition {
-  angle: number;         // 角度（度）
-  radius: number;        // 轨道半径
+  angle: number;
+  radius: number;
 }
 
 function polarToCartesian(polar: PolarPosition): { dx: number; dy: number } {
   const rad = (polar.angle * Math.PI) / 180;
   return {
     dx: polar.radius * Math.cos(rad),
-    dy: -polar.radius * Math.sin(rad), // 屏幕 Y 轴向下，向上取负
+    dy: -polar.radius * Math.sin(rad),
   };
 }
+
+// ==================== SVG 图标 ====================
+const AttackIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M14.5 17.5L3 6V3h3l11.5 11.5" />
+    <path d="M13 19l6-6" />
+    <path d="M16 16l4 4" />
+    <path d="M19 21l2-2" />
+  </svg>
+);
+
+const SkillIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M12 2L2 7l10 5 10-5-10-5z" />
+    <path d="M2 17l10 5 10-5" />
+    <path d="M2 12l10 5 10-5" />
+  </svg>
+);
+
+const DashIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M5 12h14" />
+    <path d="M12 5l7 7-7 7" />
+  </svg>
+);
+
+const JumpIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M12 19V5" />
+    <path d="M5 12l7-7 7 7" />
+  </svg>
+);
+
+const GuardIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+  </svg>
+);
 
 // ==================== 技能配置 ====================
 interface SkillConfig {
   action: InputAction;
-  label: string;
-  sub: string;
+  icon: React.ReactNode;
   color: string;
   bgColor: string;
   borderColor: string;
@@ -46,8 +81,7 @@ interface SkillConfig {
 const SKILLS: SkillConfig[] = [
   {
     action: 'SKILL',
-    label: '战技',
-    sub: '-1SP',
+    icon: <SkillIcon />,
     color: '#48B8B0',
     bgColor: '#1d4c49',
     borderColor: '#2a7b76',
@@ -57,8 +91,7 @@ const SKILLS: SkillConfig[] = [
   },
   {
     action: 'DASH',
-    label: '冲刺',
-    sub: 'DSH',
+    icon: <DashIcon />,
     color: '#48B8B0',
     bgColor: '#25323d',
     borderColor: '#2a7b76',
@@ -68,8 +101,7 @@ const SKILLS: SkillConfig[] = [
   },
   {
     action: 'JUMP',
-    label: '跳跃',
-    sub: 'JMP',
+    icon: <JumpIcon />,
     color: '#C9A66B',
     bgColor: '#382f24',
     borderColor: '#8b6914',
@@ -79,8 +111,7 @@ const SKILLS: SkillConfig[] = [
   },
   {
     action: 'GUARD',
-    label: '弹反',
-    sub: 'GRD',
+    icon: <GuardIcon />,
     color: '#F2D18B',
     bgColor: '#2B303A',
     borderColor: '#c89b3c',
@@ -89,8 +120,6 @@ const SKILLS: SkillConfig[] = [
     polar: { angle: 90, radius: ORBIT_R1 },
   },
 ];
-
-// 血瓶已移除
 
 // ==================== 组件 ====================
 export function TouchControls({ inputManager }: TouchControlsProps) {
@@ -156,67 +185,44 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
     },
   });
 
-  // 渲染技能按钮（方案 2：圆心锚点 + transform）
+  // 渲染技能按钮（统一 65% 尺寸 + SVG 图标）
   const renderSkillButton = (skill: SkillConfig) => {
     const { dx, dy } = polarToCartesian(skill.polar);
-    const size = skill.polar.radius === ORBIT_R2 ? D2 : D1;
+    const size = D1;
 
     return (
       <div
         key={skill.action}
         className="absolute pointer-events-auto"
         style={{
-          // 圆心锚点：所有按钮统一定位在主按钮圆心
           right: D0 / 2,
           bottom: D0 / 2,
           width: size,
           height: size,
-          // 用 margin 抵消自身半径，使按钮中心对准锚点
           marginRight: -size / 2,
           marginBottom: -size / 2,
-          // 极坐标偏移
           transform: `translate(${dx}px, ${dy}px)`,
         }}
       >
         <button
           type="button"
           {...bindBtn(skill.action)}
-          className="relative w-full h-full rounded-full flex flex-col items-center justify-center select-none touch-none active:scale-95 transition-transform"
+          className="relative w-full h-full rounded-full flex items-center justify-center select-none touch-none active:scale-95 transition-transform"
           style={{
             aspectRatio: '1 / 1',
             borderRadius: '50%',
             flexShrink: 0,
             border: `2px solid ${skill.borderColor}`,
-            backgroundColor: `${skill.bgColor}CC`, // 80% 透明度
+            backgroundColor: `${skill.bgColor}CC`,
             boxShadow: `
               inset 0 0 10px rgba(0,0,0,0.8),
               0 4px 10px rgba(0,0,0,0.6),
               0 0 15px ${skill.color}30
             `,
+            color: skill.color,
           }}
         >
-          <span
-            className="text-xs font-bold leading-none"
-            style={{ color: skill.color }}
-          >
-            {skill.label}
-          </span>
-          <span
-            className="text-[9px] opacity-75 mt-0.5"
-            style={{ color: skill.color }}
-          >
-            {skill.sub}
-          </span>
-
-          {/* 内圈金属高光 */}
-          <div
-            className="absolute rounded-full pointer-events-none"
-            style={{
-              inset: 3,
-              background: `radial-gradient(circle at 30% 30%, ${skill.color}40, transparent)`,
-              borderRadius: '50%',
-            }}
-          />
+          {skill.icon}
 
           {/* 充能次数角标 */}
           {skill.charges > 0 && (
@@ -225,9 +231,9 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
               style={{
                 right: -2,
                 bottom: -2,
-                width: 20,
-                height: 20,
-                fontSize: 13,
+                width: 16,
+                height: 16,
+                fontSize: 11,
                 color: '#ffffff',
                 backgroundColor: skill.borderColor,
                 border: '1px solid rgba(0,0,0,0.5)',
@@ -238,17 +244,6 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
               {skill.charges}
             </div>
           )}
-
-          {/* 冷却遮罩（预留） */}
-          {skill.cooldown > 0 && (
-            <div
-              className="absolute inset-0 rounded-full pointer-events-none"
-              style={{
-                background: `conic-gradient(rgba(0,0,0,0.7) 0deg, transparent 0deg)`,
-                borderRadius: '50%',
-              }}
-            />
-          )}
         </button>
       </div>
     );
@@ -256,14 +251,14 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-25 safe-x">
-      {/* 左半屏 nipplejs 动态浮动摇杆热区（避开左上角头像区域） */}
+      {/* 左半屏 nipplejs 动态浮动摇杆热区 */}
       <div
         ref={zoneRef}
         className="pointer-events-auto absolute left-0 bottom-0 w-[45%] h-[60%] touch-none"
-        style={{ top: '40%' }} // 从 40% 开始，避开左上角头像
+        style={{ top: '40%' }}
       />
 
-      {/* 右下角 ARPG 扇形轮盘技能栏 */}
+      {/* 右下角 ARPG 扇形轮盘技能栏（统一 65% 尺寸） */}
       <div
         className="pointer-events-none absolute"
         style={{
@@ -273,7 +268,7 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
           height: D0,
         }}
       >
-        {/* 主攻击键（极坐标原点） */}
+        {/* 主攻击键（与其他按钮同尺寸） */}
         <div
           className="absolute pointer-events-auto"
           style={{
@@ -286,41 +281,31 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
           <button
             type="button"
             {...bindBtn('ATTACK')}
-            className="relative w-full h-full rounded-full flex flex-col items-center justify-center select-none touch-none active:scale-95 transition-transform"
+            className="relative w-full h-full rounded-full flex items-center justify-center select-none touch-none active:scale-95 transition-transform"
             style={{
               aspectRatio: '1 / 1',
               borderRadius: '50%',
               flexShrink: 0,
-              border: '3px solid #c89b3c',
-              backgroundColor: '#2B303ACC', // 80% 透明度
+              border: '2px solid #c89b3c',
+              backgroundColor: '#2B303ACC',
               boxShadow: `
                 inset 0 0 15px rgba(0,0,0,0.8),
                 0 5px 15px rgba(0,0,0,0.6),
                 0 0 25px rgba(200,155,60,0.4)
               `,
+              color: '#F2D18B',
             }}
           >
-            <span className="text-lg font-bold text-[#F2D18B] leading-none">普攻</span>
-            <span className="text-xs text-[#F2D18B]/70 mt-1">ATK</span>
+            <AttackIcon />
 
             {/* 外圈金属环 */}
             <div
               className="absolute rounded-full pointer-events-none"
               style={{
-                inset: -4,
+                inset: -3,
                 border: '2px solid #c89b3c',
                 borderRadius: '50%',
                 opacity: 0.6,
-              }}
-            />
-
-            {/* 内圈高光 */}
-            <div
-              className="absolute rounded-full pointer-events-none"
-              style={{
-                inset: 4,
-                background: 'radial-gradient(circle at 30% 30%, rgba(242,209,139,0.3), transparent)',
-                borderRadius: '50%',
               }}
             />
           </button>
@@ -328,8 +313,6 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
 
         {/* 内环 4 个主动技能 */}
         {SKILLS.map(renderSkillButton)}
-
-        {/* 外环辅助键（血瓶已移除） */}
       </div>
     </div>
   );

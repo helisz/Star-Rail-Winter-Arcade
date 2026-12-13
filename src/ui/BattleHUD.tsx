@@ -84,10 +84,10 @@ export function BattleHUD() {
 
       {/* 顶部三列布局（80% 尺寸重绘） */}
       <div className="flex items-start gap-3 w-full">
-        {/* 左列：3 角色垂直排列（120% 放大） */}
+        {/* 左列：3 角色垂直排列（85% 尺寸，紧凑间距） */}
         <div
           data-testid="hud-left"
-          className="pointer-events-auto w-[32%] shrink-0 flex flex-col gap-1.5"
+          className="pointer-events-auto w-[28%] shrink-0 flex flex-col gap-1"
         >
           {activeSquad.map((member, index) => {
             const cfg = CHARACTERS[member.id];
@@ -100,38 +100,38 @@ export function BattleHUD() {
             return (
               <div
                 key={member.id}
-                className={`flex items-center gap-1.5 ${isBench ? 'scale-75 origin-left' : ''}`}
+                className={`flex items-center gap-1 ${isBench ? 'scale-75 origin-left' : ''}`}
               >
-                {/* 角色卡片（头像 + 血条）120% 尺寸 */}
+                {/* 角色卡片（头像 + 血条）85% 尺寸 */}
                 <button
                   type="button"
                   disabled={!member.alive}
                   onClick={() => requestSwitchCharacter(member.id, false)}
-                  className={`flex items-center gap-2 p-2 cursor-pointer transition-all active:scale-95 flex-1 ${
+                  className={`flex items-center gap-1.5 p-1.5 cursor-pointer transition-all active:scale-95 flex-1 ${
                     isActive ? 'bg-[#2A7B76]/30 ring-1 ring-[#48B8B0]' : 'bg-[#1b2029]/60'
                   } ${!member.alive ? 'opacity-40 grayscale' : ''}`}
                   style={{ borderRadius: 0 }}
                 >
-                  {/* 头像 120% */}
+                  {/* 头像 85% */}
                   <div
-                    className="w-12 h-12 flex items-center justify-center text-base font-bold text-white shrink-0"
+                    className="w-10 h-10 flex items-center justify-center text-sm font-bold text-white shrink-0"
                     style={{ backgroundColor: cfg.hexPrimary, borderRadius: 0 }}
                   >
                     {member.name.slice(0, 1)}
                   </div>
 
-                  {/* 血条 + 能量条 120% */}
+                  {/* 血条 + 能量条 85% */}
                   <div className="flex-1 min-w-0">
-                    <div className="text-xs font-bold text-white truncate mb-1 text-left">
+                    <div className="text-[10px] font-bold text-white truncate mb-0.5 text-left">
                       {member.name}
                     </div>
-                    <div className="h-3.5 w-full bg-[#0a0d12] overflow-hidden mb-1" style={{ borderRadius: 0 }}>
+                    <div className="h-3 w-full bg-[#0a0d12] overflow-hidden mb-0.5" style={{ borderRadius: 0 }}>
                       <div
                         className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
                         style={{ width: `${hpPct}%` }}
                       />
                     </div>
-                    <div className="h-2.5 w-full bg-[#0a0d12] overflow-hidden" style={{ borderRadius: 0 }}>
+                    <div className="h-2 w-full bg-[#0a0d12] overflow-hidden" style={{ borderRadius: 0 }}>
                       <div
                         className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] transition-all"
                         style={{ width: `${enPct}%` }}
@@ -145,14 +145,14 @@ export function BattleHUD() {
                   type="button"
                   disabled={!ultReady}
                   onClick={() => requestSwitchCharacter(member.id, true)}
-                  className={`w-11 h-11 rounded-full flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer transition-all active:scale-90 shrink-0 ml-1.5 ${
+                  className={`w-9 h-9 rounded-full flex flex-col items-center justify-center text-[9px] font-bold cursor-pointer transition-all active:scale-90 shrink-0 ml-1 ${
                     ultReady
                       ? 'bg-[#C9A66B] text-black shadow-[0_0_12px_#F2D18B] animate-pulse'
                       : 'bg-[#1b2029]/60 text-slate-500'
                   } ${!member.alive ? 'opacity-30' : ''}`}
                 >
                   <span>{Math.round(enPct)}%</span>
-                  <span className="text-[8px]">大招</span>
+                  <span className="text-[7px]">大招</span>
                 </button>
               </div>
             );
@@ -323,7 +323,7 @@ export function BattleHUD() {
             </span>
           </div>
 
-          {/* 道具 */}
+          {/* 道具（SVG 图标 + 长方形边框） */}
           <div className="flex items-center justify-end gap-1.5 w-full">
             {battleItems.map((slot, idx) => {
               const cfg = BATTLE_ITEMS[slot.id];
@@ -334,13 +334,32 @@ export function BattleHUD() {
                   disabled={slot.count <= 0}
                   onClick={() => requestUseBattleItem(slot.id)}
                   title={`${cfg.name} (${idx + 1}): ${cfg.description}`}
-                  className={`relative w-8 h-8 flex items-center justify-center text-base cursor-pointer transition-all active:scale-90 ${
-                    slot.count <= 0 ? 'opacity-35 cursor-not-allowed' : 'hover:brightness-110'
+                  className={`relative w-10 h-8 flex items-center justify-center cursor-pointer transition-all active:scale-90 border ${
+                    slot.count <= 0 ? 'opacity-35 cursor-not-allowed border-slate-600' : 'hover:brightness-110 border-[#2A7B76]'
                   }`}
-                  style={{ color: cfg.color }}
+                  style={{ color: cfg.color, backgroundColor: '#1b2029' }}
                 >
-                  <span>{cfg.shortName}</span>
-                  <span className="absolute -bottom-0.5 -right-0.5 bg-[#1b2029] text-[9px] font-bold px-0.5 min-w-[14px] text-center border border-slate-600">
+                  {/* SVG 图标 */}
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    {slot.id === 'heal_spray' && (
+                      <>
+                        <rect x="3" y="3" width="18" height="18" rx="2" />
+                        <path d="M12 8v8M8 12h8" />
+                      </>
+                    )}
+                    {slot.id === 'thaw_agent' && (
+                      <>
+                        <path d="M12 2v20M2 12h20M6 6l12 12M6 18L18 6" />
+                      </>
+                    )}
+                    {slot.id === 'energy_drink' && (
+                      <>
+                        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                      </>
+                    )}
+                  </svg>
+                  {/* 右下角数量气泡 */}
+                  <span className="absolute -bottom-1 -right-1 bg-[#1b2029] text-[9px] font-bold px-0.5 min-w-[14px] text-center border border-slate-600">
                     {slot.count}
                   </span>
                 </button>
