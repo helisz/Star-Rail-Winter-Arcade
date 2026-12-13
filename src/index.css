@@ -73,6 +73,18 @@ canvas {
   padding-right: 16px;
 }
 
+/* 隐藏所有滚动条但保留滚动功能 */
+* {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+
+*::-webkit-scrollbar {
+  display: none; /* Chrome/Safari/Opera */
+  width: 0;
+  height: 0;
+}
+
 @keyframes pulse-go {
   0%, 100% {
     opacity: 1;

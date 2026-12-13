@@ -24,6 +24,9 @@ export const WALK_Y_SPEED_RATIO = 0.45;
 export const AIR_Y_SPEED_RATIO = 0.32;
 export const DASH_Y_SPEED_RATIO = 0.28;
 
+// 移动速度全局加成 40%
+export const MOVE_SPEED_MULTIPLIER = 1.4;
+
 // 2.5D 透视近大远小缩放范围
 export const DEPTH_SCALE_MIN = 0.9;
 export const DEPTH_SCALE_MAX = 1.05;
@@ -274,6 +277,7 @@ export const STAGES: StageConfig[] = [
           { type: 'everwinter_shade', xOffset: 430, worldY: 265 },
           { type: 'everwinter_shade', xOffset: 510, worldY: 315 },
           { type: 'everwinter_shade', xOffset: 560, worldY: 285 },
+          { type: 'everwinter_shade', xOffset: 480, worldY: 340 },
         ],
       },
       {
@@ -287,6 +291,7 @@ export const STAGES: StageConfig[] = [
           { type: 'everwinter_shade', xOffset: 1090, worldY: 328 },
           { type: 'frostspawn', xOffset: 1180, worldY: 270 },
           { type: 'frostspawn', xOffset: 1210, worldY: 318 },
+          { type: 'everwinter_shade', xOffset: 1150, worldY: 290 },
         ],
       },
       {
@@ -299,6 +304,7 @@ export const STAGES: StageConfig[] = [
           { type: 'everwinter_shade', xOffset: 1620, worldY: 262 },
           { type: 'frostspawn', xOffset: 1660, worldY: 325 },
           { type: 'elite_frostspawn', xOffset: 1760, worldY: 292 },
+          { type: 'frostspawn', xOffset: 1700, worldY: 280 },
         ],
       },
     ],
@@ -467,6 +473,53 @@ export const STAGES: StageConfig[] = [
         triggerX: 1420,
         isBossWave: true,
         enemies: [{ type: 'boss_cocolia', xOffset: 1750, worldY: 292 }],
+      },
+    ],
+  },
+  {
+    id: '1-5',
+    code: '1-5',
+    name: '星核决战',
+    subtitle: '雅利洛-VI · 最终决战「星核可可利亚」',
+    theme: 'altar',
+    enemyLevel: 25,
+    worldWidth: 2240,
+    description: '星核完全觉醒的可可利亚：三阶段形态变化，冰柱召唤频率提升，创世绝响伤害翻倍！',
+    rewards: '首通 1000 星琼 + 30,000 信用点 · 解锁 Lv.25',
+    waves: [
+      {
+        id: 1,
+        lockMinX: 0,
+        lockMaxX: 640,
+        triggerX: 120,
+        enemies: [
+          { type: 'frostspawn', xOffset: 430, worldY: 265 },
+          { type: 'frostspawn', xOffset: 510, worldY: 315 },
+          { type: 'elite_frostspawn', xOffset: 560, worldY: 285 },
+        ],
+      },
+      {
+        id: 2,
+        lockMinX: 600,
+        lockMaxX: 1280,
+        triggerX: 780,
+        crates: [
+          { kind: 'med_crate', worldX: 880, worldY: 262 },
+          { kind: 'energy_canister', worldX: 940, worldY: 324 },
+        ],
+        enemies: [
+          { type: 'silvermane_guard', xOffset: 1080, worldY: 274 },
+          { type: 'automaton_beetle', xOffset: 1150, worldY: 312 },
+          { type: 'elite_frostspawn', xOffset: 1210, worldY: 280 },
+        ],
+      },
+      {
+        id: 3,
+        lockMinX: 1240,
+        lockMaxX: 2240,
+        triggerX: 1420,
+        isBossWave: true,
+        enemies: [{ type: 'boss_cocolia', xOffset: 1950, worldY: 292 }],
       },
     ],
   },

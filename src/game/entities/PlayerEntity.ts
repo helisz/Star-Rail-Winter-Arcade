@@ -4,6 +4,7 @@ import {
   CHARACTERS,
   DASH_Y_SPEED_RATIO,
   JUMP_VELOCITY,
+  MOVE_SPEED_MULTIPLIER,
   PARRY_WINDOW_SECONDS,
   WALK_MAX_Y,
   WALK_MIN_Y,
@@ -711,8 +712,8 @@ export class PlayerEntity extends Entity25D {
     }
 
     // 8 方向自由走位（Y 轴严格按 0.45 透视比例）
-    const speedX = this.config.speed;
-    const speedY = this.config.speed * WALK_Y_SPEED_RATIO;
+    const speedX = this.config.speed * MOVE_SPEED_MULTIPLIER;
+    const speedY = this.config.speed * WALK_Y_SPEED_RATIO * MOVE_SPEED_MULTIPLIER;
     this.vx = input.moveX * speedX;
     this.vy = input.moveY * speedY;
 
@@ -723,8 +724,8 @@ export class PlayerEntity extends Entity25D {
   }
 
   private handleAirborne(input: InputSnapshot, callbacks: PlayerCallbacks): void {
-    const speedX = this.config.speed * 0.94;
-    const speedY = this.config.speed * AIR_Y_SPEED_RATIO;
+    const speedX = this.config.speed * 0.94 * MOVE_SPEED_MULTIPLIER;
+    const speedY = this.config.speed * AIR_Y_SPEED_RATIO * MOVE_SPEED_MULTIPLIER;
     this.vx = input.moveX * speedX;
     this.vy = input.moveY * speedY;
     if (Math.abs(input.moveX) > 0.1) {

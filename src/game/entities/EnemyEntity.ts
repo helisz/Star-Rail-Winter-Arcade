@@ -1,5 +1,5 @@
 import { Graphics } from 'pixi.js';
-import { PALETTE, WALK_MAX_Y, WALK_MIN_Y, WALK_Y_SPEED_RATIO } from '../constants';
+import { PALETTE, WALK_MAX_Y, WALK_MIN_Y, WALK_Y_SPEED_RATIO, MOVE_SPEED_MULTIPLIER } from '../constants';
 import type { EnemyType } from '../types';
 import { Entity25D } from './Entity25D';
 
@@ -731,9 +731,9 @@ export class EnemyEntity extends Entity25D {
             moveDirX = Math.sign(dx);
           }
           const moveDirY = absDy > 8 ? Math.sign(dy) : 0;
-          this.vx = moveDirX * this.moveSpeed * speedFactor;
+          this.vx = moveDirX * this.moveSpeed * speedFactor * MOVE_SPEED_MULTIPLIER;
           // 纵深 Y 轴追击速度严格按 0.45 透视比例
-          this.vy = moveDirY * this.moveSpeed * WALK_Y_SPEED_RATIO * speedFactor;
+          this.vy = moveDirY * this.moveSpeed * WALK_Y_SPEED_RATIO * speedFactor * MOVE_SPEED_MULTIPLIER;
         }
         break;
       }

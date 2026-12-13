@@ -25,16 +25,12 @@ export function StageMapScreen() {
   const [showDialogue, setShowDialogue] = useState(false);
   const [dialogueScript, setDialogueScript] = useState<string | null>(null);
 
-  // 检查是否有剧情
-  const hasStory = ['1-1', '1-4', '2-3'].includes(selectedStageId);
+  // 所有关卡都有剧情对话
 
   const handleStartBattle = () => {
-    if (hasStory) {
-      setDialogueScript(`stage_${selectedStageId.replace('-', '_')}`);
-      setShowDialogue(true);
-    } else {
-      startBattle();
-    }
+    // 所有关卡都有剧情对话
+    setDialogueScript(`stage_${selectedStageId.replace('-', '_')}`);
+    setShowDialogue(true);
   };
 
   return (
