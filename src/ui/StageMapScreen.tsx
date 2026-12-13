@@ -127,10 +127,10 @@ export function StageMapScreen() {
           })}
         </div>
 
-        {/* 中栏：关卡路线图（自由填充） */}
-        <div className="flex-1 relative bg-[#131822] overflow-hidden">
+        {/* 中栏：关卡路线图（自由填充，支持横向滚动） */}
+        <div className="flex-1 relative bg-[#131822] overflow-x-auto overflow-y-hidden">
           {/* 背景装饰 */}
-          <div className="absolute inset-0 opacity-20">
+          <div className="absolute inset-0 opacity-20 pointer-events-none">
             <div className="absolute top-0 left-0 right-0 h-24 bg-gradient-to-b from-[#2A7B76]/30 to-transparent" />
             {Array.from({ length: 15 }).map((_, i) => (
               <div
@@ -146,14 +146,16 @@ export function StageMapScreen() {
             ))}
           </div>
 
-          {/* 关卡节点 */}
-          <div className="relative h-full flex items-center justify-center p-4">
+          {/* 关卡节点（横向滚动容器） */}
+          <div className="relative h-full flex items-center p-4 min-w-max">
             <div className="flex items-center gap-4">
               {currentChapter.stages.map((st, idx) => {
                 const isSelected = st.id === selectedStageId;
                 const progress = saveData?.stages?.find((p) => p.stageId === st.id);
                 const isCleared = progress?.cleared ?? false;
-                const isLocked = idx > 0 && !saveData?.stages?.find((p) => p.stageId === currentChapter.stages[idx - 1].id)?.cleared;
+                // 默认锁定，dev 模式全部解锁
+                const isDevEnabled = useGameUIStore.getState().isDevEnabled;
+                const isLocked = !isDevEnabled && idx > 0 && !saveData?.stages?.find((p) => p.stageId === currentChapter.stages[idx - 1].id)?.cleared;
                 const isBoss = st.waves.some((w) => w.isBossWave);
 
                 return (
