@@ -1,85 +1,108 @@
 import { useEffect, useState } from 'react';
 
+/**
+ * 全屏切换按钮。
+ *
+ * 两端策略不同：
+ * - 桌面 Chrome/Firefox/Safari：用 Fullscreen API 真正进入全屏。
+ * - iOS Safari / iOS 上所有浏览器：**没有元素级 Fullscreen API**（只有 video 全屏），
+ *   所以不能因为 `!fullscreenEnabled` 就 return null —— 按钮会直接消失。
+ *   iOS 上退化为「沉浸模式」：滚动 1px 让 Safari 收起地址栏/底栏，配合 100dvh 铺满。
+ */
+type Mode = 'native' | 'immersive' | 'none';
+
+const isIOSDevice = () =>
+  /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && (navigator as any).maxTouchPoints > 1);
+
+function detectMode(): Mode {
+  if (typeof document === 'undefined') return 'none';
+  const doc = document as any;
+  const docEl = document.documentElement as any;
+  const hasNative =
+    !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled) &&
+    !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+  if (hasNative) return 'native';
+  return isIOSDevice() ? 'immersive' : 'none';
+}
+
 export function FullscreenButton() {
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isSupported, setIsSupported] = useState(true);
+  const [mode, setMode] = useState<Mode>('none');
+  const [active, setActive] = useState(false);
 
   useEffect(() => {
+    setMode(detectMode());
+
     const doc = document as any;
-    const supported = !!(
-      doc.fullscreenEnabled ||
-      doc.webkitFullscreenEnabled ||
-      doc.mozFullScreenEnabled ||
-      doc.msFullscreenEnabled
-    );
-    setIsSupported(supported);
-
-    const handleFullscreenChange = () => {
-      const isFs = !!(
-        doc.fullscreenElement ||
-        doc.webkitFullscreenElement ||
-        doc.mozFullScreenElement ||
-        doc.msFullscreenElement
+    const sync = () => {
+      setActive(
+        !!(
+          doc.fullscreenElement ||
+          doc.webkitFullscreenElement ||
+          doc.mozFullScreenElement ||
+          doc.msFullscreenElement
+        )
       );
-      setIsFullscreen(isFs);
     };
-
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-    document.addEventListener('mozfullscreenchange', handleFullscreenChange);
-    document.addEventListener('MSFullscreenChange', handleFullscreenChange);
-
+    sync();
+    document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
     return () => {
-      document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
-      document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
-      document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
+      document.removeEventListener('fullscreenchange', sync);
+      document.removeEventListener('webkitfullscreenchange', sync);
     };
   }, []);
 
-  const toggleFullscreen = async () => {
-    const docEl = document.documentElement as any;
-    const doc = document as any;
+  const exitImmersive = () => {
+    setActive(false);
+    document.body.classList.remove('immersive-mode');
+    document.body.style.overflow = '';
+    window.scrollTo(0, 0);
+  };
 
-    try {
-      if (!isFullscreen) {
-        if (docEl.requestFullscreen) {
-          await docEl.requestFullscreen();
-        } else if (docEl.webkitRequestFullscreen) {
-          await docEl.webkitRequestFullscreen();
-        } else if (docEl.mozRequestFullScreen) {
-          await docEl.mozRequestFullScreen();
-        } else if (docEl.msRequestFullscreen) {
-          await docEl.msRequestFullscreen();
-        }
-      } else {
-        if (doc.exitFullscreen) {
+  const toggle = async () => {
+    const doc = document as any;
+    const docEl = document.documentElement as any;
+
+    if (mode === 'native') {
+      try {
+        if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+          if (docEl.requestFullscreen) await docEl.requestFullscreen();
+          else if (docEl.webkitRequestFullscreen) await docEl.webkitRequestFullscreen();
+        } else if (doc.exitFullscreen) {
           await doc.exitFullscreen();
         } else if (doc.webkitExitFullscreen) {
           await doc.webkitExitFullscreen();
-        } else if (doc.mozCancelFullScreen) {
-          await doc.mozCancelFullScreen();
-        } else if (doc.msExitFullscreen) {
-          await doc.msExitFullscreen();
         }
+      } catch (err) {
+        console.error('[Fullscreen] native failed:', err);
       }
-    } catch (err) {
-      console.error('[Fullscreen] Failed:', err);
+      return;
+    }
+
+    if (mode === 'immersive') {
+      if (active) {
+        exitImmersive();
+        return;
+      }
+      // iOS 退化：滚动 1px 让 Safari 收起工具栏，CSS 用 dwv 铺满可视区
+      document.body.classList.add('immersive-mode');
+      window.scrollTo(0, 1);
+      setActive(true);
     }
   };
 
-  if (!isSupported) {
-    return null;
-  }
+  if (mode === 'none') return null;
 
   return (
     <button
       type="button"
-      onClick={toggleFullscreen}
+      onClick={toggle}
+      aria-label={active ? '退出全屏' : '进入全屏'}
+      title={active ? '退出全屏' : '进入全屏'}
       className="fixed left-3 bottom-3 z-[9999] w-10 h-10 rounded-full bg-[#2B303A]/90 border border-[#C9A66B]/60 flex items-center justify-center text-[#C9A66B] text-lg shadow-lg active:scale-95 transition-transform"
-      title={isFullscreen ? '退出全屏' : '进入全屏'}
     >
-      {isFullscreen ? '⛶' : '⛶'}
+      ⛶
     </button>
   );
 }

@@ -28,8 +28,10 @@ interface StageMetrics {
 }
 
 function computeStageMetrics(): StageMetrics {
-  const availW = window.innerWidth || 960;
-  const availH = window.innerHeight || 540;
+  // visualViewport 在 iOS 上才是真实可视区（innerHeight 会含/不含工具栏不一致）
+  const vv = window.visualViewport;
+  const availW = Math.round(vv?.width ?? window.innerWidth) || 960;
+  const availH = Math.round(vv?.height ?? window.innerHeight) || 540;
   const isPortrait = availH > availW;
 
   const rawAspect = availW / Math.max(1, availH);
@@ -69,9 +71,12 @@ export function App() {
     update();
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
+    // iOS 收起/展开工具栏只触发 visualViewport resize，不触发 window resize
+    window.visualViewport?.addEventListener('resize', update);
     return () => {
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
     };
   }, [setPortraitBlocked]);
 
@@ -99,7 +104,7 @@ export function App() {
   return (
     <div
       id="viewport"
-      className="relative w-screen h-screen bg-[#000000] flex items-center justify-center overflow-hidden select-none"
+      className="relative w-full h-full bg-[#000000] flex items-center justify-center overflow-hidden select-none"
     >
       {/* 唯一游戏主舞台容器：基准高度 540px，宽高比限制 1.5~2.2，全局等比缩放 */}
       <div

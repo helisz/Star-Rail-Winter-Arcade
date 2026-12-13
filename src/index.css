@@ -10,7 +10,10 @@ html,
 body,
 #root {
   width: 100vw;
+  /* iOS Safari：100vh 不含动态工具栏，会把底栏/全屏按钮挡住。
+     dvh 跟随可视区实时变化；不支持 dvh 的旧浏览器回退到 -webkit-fill-available。 */
   height: 100vh;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -20,6 +23,20 @@ body,
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* 不支持 dvh 的 iOS 旧版本：用 -webkit-fill-available 撑满 */
+@supports not (height: 100dvh) {
+  html,
+  body,
+  #root {
+    height: -webkit-fill-available;
+  }
+}
+
+/* iOS 沉浸模式：收起工具栏后重新铺满 */
+body.immersive-mode #viewport {
+  height: 100dvh;
 }
 
 @keyframes ultSlash {
