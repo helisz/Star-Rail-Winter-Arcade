@@ -127,6 +127,7 @@ export class GameEngine {
 
   // 舞台尺寸与双轴摄像机
   private viewportWidth = BASE_WIDTH_16_9;
+  private renderScale = 1;
   private cameraX = 0;
   private cameraY = 24;
   private shakeFrames = 0;
@@ -213,13 +214,19 @@ export class GameEngine {
     const initialW = this.computeLogicalWidth(stageW, stageH);
     this.viewportWidth = initialW;
 
+    // 逻辑高度固定 BASE_HEIGHT(360)；用宿主容器的实际像素高度决定渲染倍率，
+    // 把 canvas 缓冲放大到接近真实像素，避免 1.5~2.2x CSS 拉伸导致字和像素糊掉
+    const hostRect = host.getBoundingClientRect();
+    const containerPxH = hostRect.height > 0 ? hostRect.height : stageH;
+    this.renderScale = Math.max(1, Math.min(4, containerPxH / BASE_HEIGHT));
     await app.init({
       width: initialW,
       height: BASE_HEIGHT,
       backgroundColor: 0x161920,
       antialias: false,
       roundPixels: true,
-      resolution: 1,
+      resolution: this.renderScale,
+      autoDensity: true,
       powerPreference: 'high-performance',
     });
 
@@ -301,9 +308,12 @@ export class GameEngine {
 
   public setStageSize(stageW: number, stageH: number): void {
     const nextLogicalW = this.computeLogicalWidth(stageW, stageH);
-    if (nextLogicalW === this.viewportWidth) return;
+    const nextScale = Math.max(1, (stageH > 0 ? stageH : BASE_HEIGHT) / BASE_HEIGHT);
+    if (nextLogicalW === this.viewportWidth && nextScale === this.renderScale) return;
     this.viewportWidth = nextLogicalW;
+    this.renderScale = nextScale;
     if (this.app) {
+      this.app.renderer.resolution = nextScale;
       this.app.renderer.resize(nextLogicalW, BASE_HEIGHT);
       this.background?.setViewportWidth(nextLogicalW);
     }
