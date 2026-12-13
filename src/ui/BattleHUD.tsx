@@ -84,18 +84,26 @@ export function BattleHUD() {
 
       {/* 顶部三列布局（80% 尺寸重绘） */}
       <div className="flex items-start gap-3 w-full">
-        {/* 左列：3 角色垂直排列（85% 尺寸，紧凑间距） */}
+        {/* 左列：3 角色垂直排列（当前角色置顶，85% 尺寸，紧凑间距） */}
         <div
           data-testid="hud-left"
           className="pointer-events-auto w-[28%] shrink-0 flex flex-col gap-1"
         >
-          {activeSquad.map((member, index) => {
-            const cfg = CHARACTERS[member.id];
-            const isActive = member.id === currentCharacter;
-            const isBench = index > 0;
-            const hpPct = Math.max(0, Math.min(100, (member.hp / member.maxHp) * 100));
-            const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
-            const ultReady = member.alive && member.energy >= MAX_ENERGY;
+          {activeSquad
+            .slice()
+            .sort((a, b) => {
+              // 当前角色置顶
+              if (a.id === currentCharacter) return -1;
+              if (b.id === currentCharacter) return 1;
+              return 0;
+            })
+            .map((member, index) => {
+              const cfg = CHARACTERS[member.id];
+              const isActive = member.id === currentCharacter;
+              const isBench = index > 0;
+              const hpPct = Math.max(0, Math.min(100, (member.hp / member.maxHp) * 100));
+              const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
+              const ultReady = member.alive && member.energy >= MAX_ENERGY;
 
             return (
               <div
@@ -401,21 +409,23 @@ export function BattleHUD() {
         )}
       </div>
 
-      {/* 底部：键位提示（80% 尺寸） */}
-      <div className="flex justify-center">
-        <div className="flex items-center gap-2 text-[9px] text-slate-200/80 bg-[#161a22]/65 px-2 py-0.5 border border-[#2A7B76]/45">
-          <span>WASD 移动</span>
-          <span>J 三连</span>
-          <span>W+J 挑空</span>
-          <span>K 跳/空连</span>
-          <span>空中S+J 下砸</span>
-          <span>L/S+L 战技</span>
-          <span>Shift 冲刺(+J)</span>
-          <span>U 弹反</span>
-          <span>R 终结技</span>
-          <span>Q/E 切人</span>
+      {/* 底部：键位提示（仅 PC 显示，mobile 隐藏） */}
+      {!window.matchMedia('(pointer: coarse)').matches && (
+        <div className="flex justify-center">
+          <div className="flex items-center gap-2 text-[9px] text-slate-200/80 bg-[#161a22]/65 px-2 py-0.5 border border-[#2A7B76]/45">
+            <span>WASD 移动</span>
+            <span>J 三连</span>
+            <span>W+J 挑空</span>
+            <span>K 跳/空连</span>
+            <span>空中S+J 下砸</span>
+            <span>L/S+L 战技</span>
+            <span>Shift 冲刺(+J)</span>
+            <span>U 弹反</span>
+            <span>R 终结技</span>
+            <span>Q/E 切人</span>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

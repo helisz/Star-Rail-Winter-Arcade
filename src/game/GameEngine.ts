@@ -404,21 +404,72 @@ export class GameEngine {
 
     const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
     for (const def of batch.enemies) {
-      const enemy = new EnemyEntity(
-        this.enemyIdCounter++,
-        def.type,
-        def.xOffset,
-        def.worldY,
-        levelScale
-      );
-      enemy.setGroundBounceCallback((bounced) => this.handleEnemyGroundBounce(bounced));
-      this.enemies.push(enemy);
-      this.entityLayer.addChild(enemy.container);
+      // 在当前 wave 锁屏范围内随机位置
+      const randomX = wave.lockMinX + Math.random() * (wave.lockMaxX - wave.lockMinX - 100) + 50;
+      const randomY = 240 + Math.random() * 100; // 240-340 随机高度
+
+      // 创建光效预告（1秒后刷怪）
+      this.createSpawnEffect(randomX, randomY, () => {
+        const enemy = new EnemyEntity(
+          this.enemyIdCounter++,
+          def.type,
+          randomX,
+          randomY,
+          levelScale
+        );
+        enemy.setGroundBounceCallback((bounced) => this.handleEnemyGroundBounce(bounced));
+        this.enemies.push(enemy);
+        this.entityLayer.addChild(enemy.container);
+      });
     }
 
     if (batch.isElite) {
       useGameUIStore.getState().pushCallout('精英敌人出现！', '#F2D18B');
     }
+  }
+
+  private createSpawnEffect(x: number, y: number, onComplete: () => void): void {
+    // 创建光圈效果
+    const effect = new Container();
+    effect.x = x;
+    effect.y = y;
+
+    // 外圈光环
+    const ring = new Graphics();
+    ring.circle(0, 0, 30);
+    ring.stroke({ width: 3, color: 0x48B8B0, alpha: 0.8 });
+    effect.addChild(ring);
+
+    // 内圈填充
+    const fill = new Graphics();
+    fill.circle(0, 0, 25);
+    fill.fill({ color: 0x48B8B0, alpha: 0.3 });
+    effect.addChild(fill);
+
+    this.entityLayer.addChild(effect);
+
+    // 动画：缩放脉冲
+    let scale = 0.5;
+    let alpha = 0.3;
+    const animate = () => {
+      scale += 0.05;
+      alpha += 0.05;
+      if (scale >= 1.2) {
+        scale = 1.2;
+        alpha = 1;
+      }
+      effect.scale.set(scale);
+      effect.alpha = alpha;
+    };
+
+    // 1秒后移除效果并刷怪
+    const interval = setInterval(animate, 50);
+    setTimeout(() => {
+      clearInterval(interval);
+      this.entityLayer.removeChild(effect);
+      effect.destroy({ children: true });
+      onComplete();
+    }, 1000);
   }
 
   private handleEnemyGroundBounce(enemy: EnemyEntity): void {
