@@ -93,13 +93,15 @@ export class EnemyEntity extends Entity25D {
   private readonly hpBarGfx = new Graphics();
   private readonly telegraphGfx = new Graphics();
   private readonly rigScale: number;
+  public batchIndex = 0; // 所属批次索引（用于批次存活统计）
 
-  constructor(id: number, type: EnemyType, worldX: number, worldY: number, levelScale = 1) {
+  constructor(id: number, type: EnemyType, worldX: number, worldY: number, levelScale = 1, batchIndex = 0) {
     super();
     this.id = id;
     this.type = type;
     this.worldX = worldX;
     this.worldY = Math.max(WALK_MIN_Y, Math.min(WALK_MAX_Y, worldY));
+    this.batchIndex = batchIndex;
 
     this.isFlying = type === 'automaton_beetle';
     this.isStationary = type === 'ice_pillar' || type === 'svarog_hand';

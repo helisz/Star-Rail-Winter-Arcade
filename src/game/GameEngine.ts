@@ -15,7 +15,9 @@ import {
   HITSTOP_IMPACT,
   HITSTOP_LIGHT,
   INITIAL_SP,
+  BATCH_SPAWN_INTERVAL,
   MAX_CAMERA_Y,
+  MAX_CONCURRENT_BATCHES,
   MAX_ENERGY,
   MAX_SP,
   STAGES,
@@ -149,8 +151,8 @@ export class GameEngine {
   private waveSpawned = false;
   private waveCleared = false;
   private currentBatchIndex = 0;
-  private activeBatchCount = 0;
-  private isRefilling = false;
+  private spawnQueue: number[] = [];
+  private spawnCooldown = 0;
   private battleFinished = false;
 
   private combo = 0;
@@ -378,15 +380,18 @@ export class GameEngine {
     this.waveSpawned = true;
     this.waveCleared = false;
     this.currentBatchIndex = 0;
-    this.activeBatchCount = 0;
+    this.spawnQueue = [];
+    this.spawnCooldown = 0;
 
-    // 同时刷前 3 批（间隔 3 秒）
+    // 初始入队前 3 批（最多 3 批同时在場）
     const initialBatches = Math.min(3, wave.batches.length);
     for (let i = 0; i < initialBatches; i++) {
-      setTimeout(() => {
-        this.spawnBatch(wave, i);
-      }, i * 3000); // 每批间隔 3 秒
+      this.spawnQueue.push(i);
     }
+    this.currentBatchIndex = initialBatches - 1;
+
+    // 立即刷第 1 批，其余排队等待
+    this.flushSpawnQueue(wave);
 
     if (wave.crates) {
       for (const cDef of wave.crates) {
@@ -401,12 +406,30 @@ export class GameEngine {
     }
   }
 
+  /** 从队列中按冷却时间逐批刷出 */
+  private flushSpawnQueue(wave: StageWaveDef): void {
+    if (this.spawnQueue.length === 0) return;
+    if (this.spawnCooldown > 0) return;
+    // 场上存活批次数已达上限，等待
+    if (this.countAliveBatches() >= MAX_CONCURRENT_BATCHES) return;
+
+    const batchIndex = this.spawnQueue.shift()!;
+    this.spawnBatch(wave, batchIndex);
+    this.spawnCooldown = BATCH_SPAWN_INTERVAL;
+  }
+
+  /** 统计场上仍有存活敌人的批次数 */
+  private countAliveBatches(): number {
+    const alive = new Set<number>();
+    for (const e of this.enemies) {
+      if (e.isAlive()) alive.add(e.batchIndex);
+    }
+    return alive.size;
+  }
+
   private spawnBatch(wave: StageWaveDef, batchIndex: number): void {
     const batch = wave.batches[batchIndex];
     if (!batch) return;
-
-    this.currentBatchIndex = Math.max(this.currentBatchIndex, batchIndex);
-    this.activeBatchCount++;
 
     const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
     for (const def of batch.enemies) {
@@ -424,7 +447,8 @@ export class GameEngine {
           def.type,
           spawnX,
           spawnY,
-          levelScale
+          levelScale,
+          batchIndex
         );
         enemy.setGroundBounceCallback((bounced) => this.handleEnemyGroundBounce(bounced));
         this.enemies.push(enemy);
@@ -600,14 +624,15 @@ export class GameEngine {
 
     const currentWave = this.stage.waves[this.waveIndex];
     const minBoundX = currentWave ? currentWave.lockMinX : 0;
-    // 修复：wave 未清完时限制在 lockMaxX，清完后开放到下一 wave 或全图
+    // wave 未清完：严格锁在 lockMaxX；清完后：只开放到下一 wave 的触发点
     let maxBoundX = this.stage.worldWidth;
-    if (currentWave && !this.waveCleared) {
-      maxBoundX = currentWave.lockMaxX;
-    } else if (currentWave && this.waveCleared && this.waveIndex < this.stage.waves.length - 1) {
-      // wave 清完后，开放到下一 wave 的 triggerX
-      const nextWave = this.stage.waves[this.waveIndex + 1];
-      maxBoundX = nextWave.triggerX + 100; // 允许走到下一 wave 触发点
+    if (currentWave) {
+      if (!this.waveCleared) {
+        maxBoundX = currentWave.lockMaxX;
+      } else if (this.waveIndex < this.stage.waves.length - 1) {
+        const nextWave = this.stage.waves[this.waveIndex + 1];
+        maxBoundX = Math.min(this.stage.worldWidth, nextWave.triggerX + 40);
+      }
     }
 
     const playerDt = this.ultFreezeTimer > 0 ? rawDt : worldDt;
@@ -651,7 +676,7 @@ export class GameEngine {
     this.updateGroundZones(worldDt);
     this.updateHazards(worldDt);
     this.updateProjectiles(worldDt);
-    this.updateWaveProgression();
+    this.updateWaveProgression(worldDt);
 
     this.updateCamera(minBoundX, maxBoundX);
     this.background?.update(this.cameraX, this.cameraY, worldDt);
@@ -1919,45 +1944,46 @@ export class GameEngine {
     }
   }
 
-  private updateWaveProgression(): void {
+  private updateWaveProgression(dt: number): void {
     if (this.battleFinished || !this.player) return;
 
-    const aliveEnemies = this.enemies.filter((e) => e.isAlive()).length;
     const currentWave = this.stage.waves[this.waveIndex];
+    if (!currentWave) return;
 
-    // 检测批次打完了，补充新批次（保持最多 3 批）
-    // 添加状态标记防止重复触发
-    if (this.waveSpawned && currentWave && aliveEnemies === 0 && !this.isRefilling) {
-      this.isRefilling = true;
+    // 冷却计时
+    if (this.spawnCooldown > 0) {
+      this.spawnCooldown -= dt;
+    }
 
-      // 当前批次打完了
-      if (this.activeBatchCount > 0) {
-        this.activeBatchCount--;
-      }
+    const aliveBatches = this.countAliveBatches();
+    const canSpawnMore = this.currentBatchIndex + 1 < currentWave.batches.length;
 
-      // 补充新批次（如果还有）
-      const nextBatchIndex = this.currentBatchIndex + 1;
-      if (nextBatchIndex < currentWave.batches.length && this.activeBatchCount < 3) {
-        // 3 秒后刷下一批
-        setTimeout(() => {
-          this.spawnBatch(currentWave, nextBatchIndex);
-          this.isRefilling = false;
-        }, 3000);
-      } else if (this.activeBatchCount === 0 && nextBatchIndex >= currentWave.batches.length) {
-        // 所有批次打完，wave 完成（只有这里才设置 waveCleared）
-        this.waveCleared = true;
-        AudioManager.playSfx('wave_clear');
-        this.isRefilling = false;
+    // 补充队列：队列空 + 还有未刷批次 + 场上批次未达上限
+    if (this.spawnQueue.length === 0 && canSpawnMore && aliveBatches < MAX_CONCURRENT_BATCHES) {
+      this.currentBatchIndex += 1;
+      this.spawnQueue.push(this.currentBatchIndex);
+    }
 
-        if (this.waveIndex >= this.stage.waves.length - 1) {
-          this.battleFinished = true;
-          this.syncHudToStore(true);
-          useGameUIStore.getState().setModal('VICTORY');
-          return;
-        }
-      } else {
-        // 还有批次在打，不设置 waveCleared
-        this.isRefilling = false;
+    // 按冷却逐批刷出
+    this.flushSpawnQueue(currentWave);
+
+    // wave 完成判定：无存活敌人 + 队列空 + 所有批次已刷完
+    const allBatchesSpawned = this.currentBatchIndex >= currentWave.batches.length - 1;
+    if (
+      !this.waveCleared &&
+      aliveBatches === 0 &&
+      this.spawnQueue.length === 0 &&
+      allBatchesSpawned &&
+      this.isAllBatchesCleared(currentWave)
+    ) {
+      this.waveCleared = true;
+      AudioManager.playSfx('wave_clear');
+
+      if (this.waveIndex >= this.stage.waves.length - 1) {
+        this.battleFinished = true;
+        this.syncHudToStore(true);
+        useGameUIStore.getState().setModal('VICTORY');
+        return;
       }
     }
 
@@ -1968,6 +1994,15 @@ export class GameEngine {
         this.spawnWave(this.waveIndex + 1);
       }
     }
+  }
+
+  /** 检查当前 wave 所有批次是否都已刷出并清空 */
+  private isAllBatchesCleared(wave: StageWaveDef): boolean {
+    for (let i = 0; i < wave.batches.length; i += 1) {
+      const hasAlive = this.enemies.some((e) => e.isAlive() && e.batchIndex === i);
+      if (hasAlive) return false;
+    }
+    return true;
   }
 
   private triggerCameraShake(frames: number, intensity = 3): void {

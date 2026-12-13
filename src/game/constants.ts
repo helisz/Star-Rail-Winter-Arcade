@@ -27,6 +27,10 @@ export const DASH_Y_SPEED_RATIO = 0.28;
 // 移动速度全局加成 40%
 export const MOVE_SPEED_MULTIPLIER = 1.4;
 
+// 批次刷怪系统常量
+export const MAX_CONCURRENT_BATCHES = 3; // 场上最多同时存在的批次数
+export const BATCH_SPAWN_INTERVAL = 3; // 批次之间的刷新间隔（秒）
+
 // 2.5D 透视近大远小缩放范围
 export const DEPTH_SCALE_MIN = 0.9;
 export const DEPTH_SCALE_MAX = 1.05;
