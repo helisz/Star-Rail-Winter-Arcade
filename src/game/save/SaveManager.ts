@@ -55,6 +55,8 @@ export class SaveManager {
         if (request.result) {
           this.currentSave = request.result as GameSaveData;
           console.log('[SaveManager] Save loaded, version:', this.currentSave!.version);
+          // 存档迁移：补充新角色和新关卡
+          this.migrateSave(this.currentSave!);
           resolve(this.currentSave!);
         } else {
           // 没有存档，创建新存档
@@ -99,6 +101,35 @@ export class SaveManager {
 
   getSave(): GameSaveData | null {
     return this.currentSave;
+  }
+
+  // 存档迁移：补充新角色和新关卡
+  private migrateSave(data: GameSaveData): void {
+    const initial = createInitialSave();
+    let migrated = false;
+
+    // 补充新角色
+    for (const initChar of initial.characters) {
+      if (!data.characters.find((c) => c.id === initChar.id)) {
+        data.characters.push({ ...initChar });
+        migrated = true;
+        console.log('[SaveManager] Migrated new character:', initChar.id);
+      }
+    }
+
+    // 补充新关卡
+    for (const initStage of initial.stages) {
+      if (!data.stages.find((s) => s.stageId === initStage.stageId)) {
+        data.stages.push({ ...initStage });
+        migrated = true;
+        console.log('[SaveManager] Migrated new stage:', initStage.stageId);
+      }
+    }
+
+    if (migrated) {
+      this.save(data);
+      console.log('[SaveManager] Save migration completed');
+    }
   }
 
   // 自动存档（每 30 秒）
