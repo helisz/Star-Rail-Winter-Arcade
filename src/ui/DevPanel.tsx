@@ -101,7 +101,12 @@ export function DevPanel() {
   if (!isOpen) {
     return (
       <button
-        className="fixed bottom-3 left-14 z-50 px-2 py-1 bg-red-600 text-white text-[10px] rounded opacity-50 hover:opacity-100"
+        className="fixed z-50 px-2 py-1 bg-red-600 text-white text-[10px] rounded opacity-50 hover:opacity-100"
+        style={{
+          // 全屏按钮宽 44，右移让它保持在全屏键右侧，且避开圆角安全区
+          left: 'calc(env(safe-area-inset-left, 0px) + 64px)',
+          bottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)',
+        }}
         onClick={() => setIsOpen(true)}
       >
         DEV
@@ -110,8 +115,8 @@ export function DevPanel() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2">
-      <div className="bg-[#1b2029] border-2 border-[#c9a66b] rounded-lg p-3 max-w-md w-full max-h-[70vh] overflow-y-auto text-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <div className="bg-[#1b2029] border-2 border-[#c9a66b] rounded-lg p-3 max-w-md w-full max-h-[70dvh] overflow-y-auto overscroll-contain text-xs">
         <div className="flex justify-between items-center mb-3">
           <h2 className="text-sm font-bold text-[#f2d18b]">DEV 调试面板</h2>
           <button

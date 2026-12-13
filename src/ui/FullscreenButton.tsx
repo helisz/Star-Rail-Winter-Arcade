@@ -100,7 +100,14 @@ export function FullscreenButton() {
       onClick={toggle}
       aria-label={active ? '退出全屏' : '进入全屏'}
       title={active ? '退出全屏' : '进入全屏'}
-      className="fixed left-3 bottom-3 z-[9999] w-10 h-10 rounded-full bg-[#2B303A]/90 border border-[#C9A66B]/60 flex items-center justify-center text-[#C9A66B] text-lg shadow-lg active:scale-95 transition-transform"
+      className="fixed z-[9999] flex items-center justify-center rounded-full bg-[#2B303A]/90 border border-[#C9A66B]/60 text-[#C9A66B] text-lg shadow-lg active:scale-95 transition-transform"
+      style={{
+        // 避开 iPhone 圆角与 Home 指示条：安全区再各加 12px
+        left: 'calc(env(safe-area-inset-left, 0px) + 12px)',
+        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
+        width: 44,
+        height: 44,
+      }}
     >
       ⛶
     </button>
