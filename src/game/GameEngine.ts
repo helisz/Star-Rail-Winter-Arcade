@@ -424,7 +424,7 @@ export class GameEngine {
     }
 
     this.isSystemPaused =
-      store.screen !== 'BATTLE' || store.modal !== 'NONE' || store.isPortraitBlocked;
+      store.screen !== 'BATTLE' || store.modal !== 'NONE' || store.isPortraitBlocked || store.showDialogue;
     if (this.isSystemPaused) {
       if (store.isPortraitBlocked) {
         this.inputManager.reset();

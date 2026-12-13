@@ -7,8 +7,6 @@ import {
   STAGES,
 } from '../game/constants';
 import { useGameUIStore } from '../store/useGameUIStore';
-import { DialogueBox } from './DialogueBox';
-import { useState } from 'react';
 
 export function StageMapScreen() {
   const selectedStageId = useGameUIStore((s) => s.selectedStageId);
@@ -22,15 +20,10 @@ export function StageMapScreen() {
 
   const stage = STAGES.find((s) => s.id === selectedStageId) ?? STAGES[0];
   const totalItems = loadoutItems.reduce((sum, slot) => sum + slot.count, 0);
-  const [showDialogue, setShowDialogue] = useState(false);
-  const [dialogueScript, setDialogueScript] = useState<string | null>(null);
-
-  // 所有关卡都有剧情对话
 
   const handleStartBattle = () => {
-    // 所有关卡都有剧情对话
-    setDialogueScript(`stage_${selectedStageId.replace('-', '_')}`);
-    setShowDialogue(true);
+    // 直接开始战斗，对话在战斗内触发
+    startBattle();
   };
 
   return (
@@ -219,20 +212,7 @@ export function StageMapScreen() {
         </div>
       </div>
 
-      {/* 剧情对话 */}
-      {showDialogue && dialogueScript && (
-        <DialogueBox
-          scriptId={dialogueScript}
-          onComplete={() => {
-            setShowDialogue(false);
-            startBattle(stage.id);
-          }}
-          onSkip={() => {
-            setShowDialogue(false);
-            startBattle(stage.id);
-          }}
-        />
-      )}
+      {/* 剧情对话已移至战斗界面内 */}
     </div>
   );
 }

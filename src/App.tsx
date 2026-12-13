@@ -7,6 +7,7 @@ import { ModalOverlay } from './ui/ModalOverlay';
 import { ArmoryScreen } from './ui/ArmoryScreen';
 import { GachaScreen } from './ui/GachaScreen';
 import { CharacterGrowthScreen } from './ui/CharacterGrowthScreen';
+import { DialogueBox } from './ui/DialogueBox';
 import { StageMapScreen } from './ui/StageMapScreen';
 import { TitleScreen } from './ui/TitleScreen';
 import { TouchControls } from './ui/TouchControls';
@@ -126,6 +127,14 @@ export function App() {
           <>
             <BattleHUD />
             <TouchControls inputManager={engine?.inputManager ?? null} />
+            {/* 剧情对话（战斗背景模糊） */}
+            {useGameUIStore.getState().showDialogue && useGameUIStore.getState().dialogueScript && (
+              <DialogueBox
+                scriptId={useGameUIStore.getState().dialogueScript!}
+                onComplete={() => useGameUIStore.getState().setDialogueComplete()}
+                onSkip={() => useGameUIStore.getState().setDialogueComplete()}
+              />
+            )}
           </>
         )}
 

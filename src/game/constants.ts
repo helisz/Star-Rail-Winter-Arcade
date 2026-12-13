@@ -268,6 +268,7 @@ export const STAGES: StageConfig[] = [
     description: '击退永冬灾影与霜晶造物，打破补给木箱回血，在第三屏击破精英·巨型霜晶造物的寒冰吐息蓄力。',
     rewards: '首通 160 星琼 + 2,000 信用点 · 解锁 Lv.8',
     waves: [
+      // 第1批：3只
       {
         id: 1,
         lockMinX: 0,
@@ -277,9 +278,9 @@ export const STAGES: StageConfig[] = [
           { type: 'everwinter_shade', xOffset: 430, worldY: 265 },
           { type: 'everwinter_shade', xOffset: 510, worldY: 315 },
           { type: 'everwinter_shade', xOffset: 560, worldY: 285 },
-          { type: 'everwinter_shade', xOffset: 480, worldY: 340 },
         ],
       },
+      // 第2批：4只
       {
         id: 2,
         lockMinX: 600,
@@ -291,20 +292,30 @@ export const STAGES: StageConfig[] = [
           { type: 'everwinter_shade', xOffset: 1090, worldY: 328 },
           { type: 'frostspawn', xOffset: 1180, worldY: 270 },
           { type: 'frostspawn', xOffset: 1210, worldY: 318 },
-          { type: 'everwinter_shade', xOffset: 1150, worldY: 290 },
         ],
       },
+      // 第3批：4只
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 1920,
+        lockMaxX: 1600,
         triggerX: 1420,
+        enemies: [
+          { type: 'everwinter_shade', xOffset: 1520, worldY: 262 },
+          { type: 'frostspawn', xOffset: 1560, worldY: 325 },
+          { type: 'frostspawn', xOffset: 1600, worldY: 280 },
+          { type: 'everwinter_shade', xOffset: 1580, worldY: 300 },
+        ],
+      },
+      // 第4批：精英单独1批
+      {
+        id: 4,
+        lockMinX: 1560,
+        lockMaxX: 1920,
+        triggerX: 1680,
         isBossWave: true,
         enemies: [
-          { type: 'everwinter_shade', xOffset: 1620, worldY: 262 },
-          { type: 'frostspawn', xOffset: 1660, worldY: 325 },
-          { type: 'elite_frostspawn', xOffset: 1760, worldY: 292 },
-          { type: 'frostspawn', xOffset: 1700, worldY: 280 },
+          { type: 'elite_frostspawn', xOffset: 1800, worldY: 292 },
         ],
       },
     ],

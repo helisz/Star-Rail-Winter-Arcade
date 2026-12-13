@@ -108,14 +108,25 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
   const [displayText, setDisplayText] = useState('');
   const [isTyping, setIsTyping] = useState(true);
   const [showChapter, setShowChapter] = useState(true);
+  const [chapterOpacity, setChapterOpacity] = useState(1);
 
   const script = STORY_SCRIPTS[scriptId];
   const line = script?.lines[currentLine];
 
-  // 章节标题动画
+  // 章节标题动画：2秒后开始淡出
   useEffect(() => {
-    const timer = setTimeout(() => setShowChapter(false), 2000);
-    return () => clearTimeout(timer);
+    const fadeTimer = setTimeout(() => {
+      setChapterOpacity(0);
+    }, 2000);
+
+    const hideTimer = setTimeout(() => {
+      setShowChapter(false);
+    }, 2800);
+
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(hideTimer);
+    };
   }, []);
 
   // 打字机效果
@@ -143,6 +154,7 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
   const handleClick = () => {
     AudioManager.playSfx('ui_click');
     if (showChapter) {
+      // 跳过章节动画
       setShowChapter(false);
       return;
     }
@@ -182,10 +194,13 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
   };
 
   return (
-    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80" onClick={handleClick}>
-      {/* 章节标题动画 */}
+    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center" onClick={handleClick}>
+      {/* 章节标题动画 - 背景模糊 */}
       {showChapter && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/90 z-10">
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm z-10 transition-opacity duration-800"
+          style={{ opacity: chapterOpacity }}
+        >
           <div className="text-4xl sm:text-5xl font-extrabold text-[#F2D18B] tracking-widest animate-pulse">
             CHAPTER
           </div>
@@ -195,14 +210,13 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
           <div className="text-sm text-slate-400 mt-4 animate-pulse">
             WAVE 1
           </div>
-          <div className="text-[10px] text-slate-500 mt-8">点击继续</div>
         </div>
       )}
 
-      {/* 对话区域 */}
+      {/* 对话区域 - 背景模糊 */}
       {!showChapter && (
-        <div className="absolute bottom-0 left-0 right-0 p-4">
-          <div className="max-w-2xl mx-auto bg-[#1b2029] border-2 border-[#C9A66B] rounded-lg p-4">
+        <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-end justify-center p-4">
+          <div className="w-full max-w-2xl bg-[#1b2029] border-2 border-[#C9A66B] rounded-lg p-4 mb-4">
             {/* 标题 */}
             <div className="text-[10px] text-[#48B8B0] mb-1">{script.title}</div>
 

@@ -110,6 +110,11 @@ export interface GameUIStore {
   pendingUseItem: { id: BattleItemId; seq: number } | null;
   pendingClearWaveSeq: number;
 
+  // 对话状态
+  showDialogue: boolean;
+  dialogueScript: string | null;
+  setDialogueComplete: () => void;
+
   // 存档数据
   saveData: GameSaveData | null;
   isSaveLoaded: boolean;
@@ -196,6 +201,11 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
   pendingUseItem: null,
   pendingClearWaveSeq: 0,
 
+  // 对话状态
+  showDialogue: false,
+  dialogueScript: null,
+  setDialogueComplete: () => set({ showDialogue: false, dialogueScript: null }),
+
   saveData: null,
   isSaveLoaded: false,
 
@@ -255,6 +265,9 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
       lastCallout: null,
       pendingSwitchTo: null,
       pendingUseItem: null,
+      // 对话状态
+      showDialogue: true,
+      dialogueScript: `stage_${stage.id.replace('-', '_')}`,
     }));
   },
 
