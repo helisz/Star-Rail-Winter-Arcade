@@ -404,17 +404,17 @@ export class GameEngine {
 
     const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
     for (const def of batch.enemies) {
-      // 在当前 wave 锁屏范围内随机位置
-      const randomX = wave.lockMinX + Math.random() * (wave.lockMaxX - wave.lockMinX - 100) + 50;
-      const randomY = 240 + Math.random() * 100; // 240-340 随机高度
+      // 使用原始配置位置
+      const spawnX = def.xOffset;
+      const spawnY = def.worldY;
 
       // 创建光效预告（1秒后刷怪）
-      this.createSpawnEffect(randomX, randomY, () => {
+      this.createSpawnEffect(spawnX, spawnY, () => {
         const enemy = new EnemyEntity(
           this.enemyIdCounter++,
           def.type,
-          randomX,
-          randomY,
+          spawnX,
+          spawnY,
           levelScale
         );
         enemy.setGroundBounceCallback((bounced) => this.handleEnemyGroundBounce(bounced));

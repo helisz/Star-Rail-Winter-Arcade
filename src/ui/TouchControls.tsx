@@ -258,12 +258,12 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
         style={{ top: '40%' }}
       />
 
-      {/* 右下角 ARPG 扇形轮盘技能栏（统一 65% 尺寸） */}
+      {/* 右下角 ARPG 扇形轮盘技能栏（攻击按钮往左上偏移半径距离） */}
       <div
         className="pointer-events-none absolute"
         style={{
-          right: 24,
-          bottom: 24,
+          right: 24 + D0 / 2,  // 往左移动半径
+          bottom: 24 + D0 / 2, // 往上移动半径
           width: D0,
           height: D0,
         }}
