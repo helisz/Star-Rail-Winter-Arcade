@@ -3,11 +3,13 @@ import { AudioManager } from '../game/AudioManager';
 import { useGameUIStore } from '../store/useGameUIStore';
 import { CHARACTERS, MATERIALS, ELEMENT_TO_MATERIAL, ASCENSION_REQUIREMENTS, getMaxLevel, getExpNeeded, calcCharacterStats } from '../game/constants';
 import type { CharacterId } from '../game/types';
+import { TraceScreen } from './TraceScreen';
 
 export function CharacterGrowthScreen() {
   const setScreen = useGameUIStore((s) => s.setScreen);
   const saveData = useGameUIStore((s) => s.saveData);
   const [selectedChar, setSelectedChar] = useState<CharacterId>('trailblazer');
+  const [activeTab, setActiveTab] = useState<'level' | 'trace'>('level');
 
   const characters = saveData?.characters ?? [];
   const currentChar = characters.find((c) => c.id === selectedChar);
@@ -112,8 +114,33 @@ export function CharacterGrowthScreen() {
         })}
       </div>
 
+      {/* 页签 */}
+      <div className="flex border-b border-slate-800">
+        <button
+          type="button"
+          onClick={() => setActiveTab('level')}
+          className={`flex-1 py-2 text-xs font-bold ${
+            activeTab === 'level' ? 'bg-[#2A7B76] text-white' : 'bg-slate-800 text-slate-400'
+          }`}
+        >
+          升级突破
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('trace')}
+          className={`flex-1 py-2 text-xs font-bold ${
+            activeTab === 'trace' ? 'bg-[#2A7B76] text-white' : 'bg-slate-800 text-slate-400'
+          }`}
+        >
+          行迹
+        </button>
+      </div>
+
       {/* 内容区 */}
       <div className="flex-1 overflow-y-auto p-4">
+        {activeTab === 'trace' ? (
+          <TraceScreen characterId={selectedChar} onClose={() => setActiveTab('level')} />
+        ) : (
         <div className="max-w-md mx-auto space-y-4">
           {/* 角色信息卡片 */}
           <div className="pixel-panel-gold p-4">
@@ -237,6 +264,7 @@ export function CharacterGrowthScreen() {
             突破材料掉落: {material.sourceStage} 关卡
           </div>
         </div>
+        )}
       </div>
     </div>
   );
