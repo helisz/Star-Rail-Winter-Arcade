@@ -176,9 +176,8 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
         key={skill.action}
         className="absolute pointer-events-auto"
         style={{
-          left: '50%',
-          top: '50%',
-          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`,
+          right: -dx - size / 2,
+          bottom: dy - size / 2,
           width: size,
           height: size,
         }}
@@ -274,17 +273,16 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
         style={{
           right: 24,
           bottom: 24,
-          width: D0 + ORBIT_R2 * 2,
-          height: D0 + ORBIT_R2 * 2,
+          width: D0,
+          height: D0,
         }}
       >
-        {/* 主攻击键（极坐标原点） */}
+        {/* 主攻击键（极坐标原点，锚定在容器右下角） */}
         <div
           className="absolute pointer-events-auto"
           style={{
-            left: '50%',
-            top: '50%',
-            transform: 'translate(-50%, -50%)',
+            right: 0,
+            bottom: 0,
             width: D0,
             height: D0,
           }}
