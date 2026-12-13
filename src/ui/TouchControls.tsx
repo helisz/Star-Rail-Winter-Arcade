@@ -12,6 +12,8 @@ const D0 = 96;           // 主攻击键直径
 const D1 = 54;           // 技能键直径
 const D2 = 46;           // 辅助键直径
 
+const R0 = D0 / 2;       // 48
+
 // 轨道半径（修正后确保无重叠）
 const ORBIT_R1 = 110;    // 内环轨道半径
 const ORBIT_R2 = 170;    // 外环轨道半径
@@ -170,14 +172,21 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
   const renderSkillButton = (skill: SkillConfig) => {
     const { dx, dy } = polarToCartesian(skill.polar);
     const size = skill.polar.radius === ORBIT_R2 ? D2 : D1;
+    const radius = size / 2;
+
+    // 主按钮中心在容器中的位置：right = R0, bottom = R0
+    // 技能按钮中心 = 主按钮中心 + (dx, dy)
+    // 技能按钮定位：right = R0 - dx - radius, bottom = R0 + dy - radius
+    const cssRight = R0 - dx - radius;
+    const cssBottom = R0 + dy - radius;
 
     return (
       <div
         key={skill.action}
         className="absolute pointer-events-auto"
         style={{
-          right: -dx - size / 2,
-          bottom: dy - size / 2,
+          right: cssRight,
+          bottom: cssBottom,
           width: size,
           height: size,
         }}
