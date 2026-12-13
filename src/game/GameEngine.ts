@@ -410,8 +410,11 @@ export class GameEngine {
 
     const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
     for (const def of batch.enemies) {
-      // 使用原始配置位置，但确保在 wave 范围内
-      const spawnX = Math.max(wave.lockMinX + 50, Math.min(def.xOffset, wave.lockMaxX - 50));
+      // 使用原始配置位置，但确保在 wave 范围内（考虑玩家可移动区域）
+      const spawnX = Math.max(
+        wave.lockMinX + 50,
+        Math.min(def.xOffset, wave.lockMaxX - 50)
+      );
       const spawnY = Math.max(240, Math.min(def.worldY, 340)); // 限制在可行走区域
 
       // 创建光效预告（1秒后刷怪）
@@ -598,9 +601,14 @@ export class GameEngine {
     const currentWave = this.stage.waves[this.waveIndex];
     const minBoundX = currentWave ? currentWave.lockMinX : 0;
     // 修复：wave 未清完时限制在 lockMaxX，清完后开放到下一 wave 或全图
-    const maxBoundX = currentWave && !this.waveCleared
-      ? currentWave.lockMaxX
-      : this.stage.worldWidth;
+    let maxBoundX = this.stage.worldWidth;
+    if (currentWave && !this.waveCleared) {
+      maxBoundX = currentWave.lockMaxX;
+    } else if (currentWave && this.waveCleared && this.waveIndex < this.stage.waves.length - 1) {
+      // wave 清完后，开放到下一 wave 的 triggerX
+      const nextWave = this.stage.waves[this.waveIndex + 1];
+      maxBoundX = nextWave.triggerX + 100; // 允许走到下一 wave 触发点
+    }
 
     const playerDt = this.ultFreezeTimer > 0 ? rawDt : worldDt;
     if (this.player && !isActiveCharTrapped) {
