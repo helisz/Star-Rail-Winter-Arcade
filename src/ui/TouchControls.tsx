@@ -11,8 +11,8 @@ interface TouchControlsProps {
 const D0 = 63;           // 主攻击键直径（45 * 1.4）
 const D1 = 45;           // 技能键直径（65%）
 
-// 轨道半径（保持不变）
-const ORBIT_R1 = 110;
+// 轨道半径（外圈靠近攻击按钮 1 个半径）
+const ORBIT_R1 = 80; // 110 - 30（约 1 个按钮半径）
 
 // ==================== 极坐标计算 ====================
 interface PolarPosition {
@@ -258,12 +258,12 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
         style={{ top: '50%' }} // 从 50% 开始，完全避开左上角头像
       />
 
-      {/* 右下角 ARPG 扇形轮盘技能栏（攻击按钮往左上偏移半径距离） */}
+      {/* 右下角 ARPG 扇形轮盘技能栏（整体下移靠近底部边框） */}
       <div
         className="pointer-events-none absolute"
         style={{
           right: 24 + D0 / 2,  // 往左移动半径
-          bottom: 24 + D0 / 2, // 往上移动半径
+          bottom: 8,           // 靠近底部边框（原 24 + D0/2）
           width: D0,
           height: D0,
         }}

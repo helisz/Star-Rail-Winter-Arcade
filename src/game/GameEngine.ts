@@ -1936,7 +1936,7 @@ export class GameEngine {
           this.isRefilling = false;
         }, 3000);
       } else if (this.activeBatchCount === 0 && nextBatchIndex >= currentWave.batches.length) {
-        // 所有批次打完，wave 完成
+        // 所有批次打完，wave 完成（只有这里才设置 waveCleared）
         this.waveCleared = true;
         AudioManager.playSfx('wave_clear');
         this.isRefilling = false;
@@ -1948,6 +1948,7 @@ export class GameEngine {
           return;
         }
       } else {
+        // 还有批次在打，不设置 waveCleared
         this.isRefilling = false;
       }
     }
