@@ -410,9 +410,9 @@ export class GameEngine {
 
     const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
     for (const def of batch.enemies) {
-      // 使用原始配置位置
-      const spawnX = def.xOffset;
-      const spawnY = def.worldY;
+      // 使用原始配置位置，但确保在 wave 范围内
+      const spawnX = Math.max(wave.lockMinX + 50, Math.min(def.xOffset, wave.lockMaxX - 50));
+      const spawnY = Math.max(240, Math.min(def.worldY, 340)); // 限制在可行走区域
 
       // 创建光效预告（1秒后刷怪）
       this.createSpawnEffect(spawnX, spawnY, () => {
@@ -597,10 +597,10 @@ export class GameEngine {
 
     const currentWave = this.stage.waves[this.waveIndex];
     const minBoundX = currentWave ? currentWave.lockMinX : 0;
-    const maxBoundX =
-      currentWave && !this.waveCleared
-        ? Math.max(currentWave.lockMaxX, currentWave.lockMinX + this.viewportWidth)
-        : this.stage.worldWidth;
+    // 修复：wave 未清完时限制在 lockMaxX，清完后开放到下一 wave 或全图
+    const maxBoundX = currentWave && !this.waveCleared
+      ? currentWave.lockMaxX
+      : this.stage.worldWidth;
 
     const playerDt = this.ultFreezeTimer > 0 ? rawDt : worldDt;
     if (this.player && !isActiveCharTrapped) {
