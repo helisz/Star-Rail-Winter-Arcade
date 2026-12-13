@@ -2,7 +2,7 @@ export type ScreenState = 'BOOT' | 'TITLE' | 'STAGE_MAP' | 'ARMORY' | 'GACHA' | 
 
 export type ModalState = 'NONE' | 'PAUSE' | 'VICTORY' | 'DEFEAT' | 'DEV_TOOLS';
 
-export type CharacterId = 'trailblazer' | 'danheng' | 'march7th' | 'natasha';
+export type CharacterId = 'trailblazer' | 'danheng' | 'march7th' | 'natasha' | 'himeko' | 'welt' | 'seele';
 
 export type InputAction =
   | 'ATTACK'
@@ -26,7 +26,11 @@ export type EnemyType =
   | 'boss_svarog'
   | 'svarog_hand'
   | 'boss_cocolia'
-  | 'ice_pillar';
+  | 'ice_pillar'
+  | 'exploder_bot'
+  | 'sniper'
+  | 'shield_guardian'
+  | 'healer';
 
 export type BattleItemId = 'heal_spray' | 'thaw_agent' | 'energy_drink';
 
@@ -48,7 +52,7 @@ export interface CharacterConfig {
   name: string;
   title: string;
   weaponType: string;
-  element: 'physical' | 'wind' | 'ice';
+  element: 'physical' | 'wind' | 'ice' | 'fire' | 'imaginary' | 'quantum';
   maxHp: number;
   atk: number;
   speed: number;
