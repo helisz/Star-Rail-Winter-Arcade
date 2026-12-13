@@ -14,7 +14,7 @@ import { TouchControls } from './ui/TouchControls';
 import { DevPanel } from './ui/DevPanel';
 import { FullscreenButton } from './ui/FullscreenButton';
 
-const STAGE_BASE_HEIGHT = 540;
+const STAGE_BASE_HEIGHT = 360; // 与 BASE_HEIGHT 一致
 const MIN_ASPECT = 1.5; // 高于 4:3 (1.33)，逻辑宽下限 810
 const MAX_ASPECT = 2.2; // 窄于 21:9 (2.33)，逻辑宽上限 1188
 

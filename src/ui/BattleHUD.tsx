@@ -26,16 +26,10 @@ export function BattleHUD() {
 
   const activeMember =
     activeSquad.find((m) => m.id === currentCharacter) ?? activeSquad[0];
-  const benchMembers = activeSquad.filter((m) => m.id !== currentCharacter);
 
-  const activeCfg = activeMember ? CHARACTERS[activeMember.id] : CHARACTERS.trailblazer;
   const activeHpPct = activeMember
     ? Math.max(0, Math.min(100, (activeMember.hp / activeMember.maxHp) * 100))
     : 0;
-  const activeEnergyPct = activeMember
-    ? Math.max(0, Math.min(100, (activeMember.energy / MAX_ENERGY) * 100))
-    : 0;
-  const activeUltReady = (activeMember?.energy ?? 0) >= MAX_ENERGY;
 
   // 街机延迟扣血红条过渡
   const [delayedHpPct, setDelayedHpPct] = useState(activeHpPct);
@@ -90,114 +84,82 @@ export function BattleHUD() {
 
       {/* 顶部三列严格防重叠 Flex 布局（gap: 16px，左 28% / 中 flex-1 ≈ 40% / 右 26%） */}
       <div className="flex items-start gap-4 w-full">
-        {/* 左列（固定 28%）：主角头像 + 血条 + 能量环 + 下方待命队友小头像 */}
+        {/* 左列（固定 28%）：3 角色垂直排列 + 右侧大招按钮 */}
         <div
           data-testid="hud-left"
-          className="pointer-events-auto w-[28%] shrink-0 flex flex-col gap-1.5"
+          className="pointer-events-auto w-[28%] shrink-0 flex gap-2"
         >
-          {activeMember && (
-            <div className="pixel-panel flex items-center gap-2 px-2 py-1.5 w-full">
-              {/* 金色能量环包裹主角头像 */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeUltReady) {
-                    requestSwitchCharacter(activeMember.id, true);
-                  }
-                }}
-                title={activeUltReady ? '点击释放终结技 (R)' : activeMember.name}
-                className={`relative w-11 h-11 shrink-0 rounded-full p-[2px] cursor-pointer ${
-                  activeUltReady ? 'shadow-[0_0_12px_#F2D18B] animate-pulse' : ''
-                }`}
-                style={{
-                  background: `conic-gradient(#F2D18B ${activeEnergyPct * 3.6}deg, #1e2530 0deg)`,
-                }}
-              >
-                <div
-                  className="w-full h-full rounded-full flex flex-col items-center justify-center border border-[#141820]"
-                  style={{ backgroundColor: activeCfg.hexPrimary }}
-                >
-                  <span className="text-[11px] font-bold text-white leading-none">
-                    {activeMember.name.slice(0, 2)}
-                  </span>
-                  <span className="text-[9px] text-[#F2D18B] leading-none mt-0.5">
-                    {Math.round(activeEnergyPct)}%
-                  </span>
-                </div>
-              </button>
-
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between text-[11px] leading-none mb-1">
-                  <span className="font-bold text-[#F2D18B] truncate">{activeMember.name}</span>
-                  <span className="text-[10px] text-slate-200 shrink-0 ml-1">
-                    {activeMember.hp}/{activeMember.maxHp}
-                  </span>
-                </div>
-                {/* 绿色血条 + 红色延迟扣血缓冲条 + 护盾条 */}
-                <div className="h-2.5 w-full bg-[#141820] border border-slate-600 relative overflow-hidden mb-1">
-                  <div
-                    className="absolute inset-y-0 left-0 bg-rose-500 transition-all duration-300"
-                    style={{ width: `${delayedHpPct}%` }}
-                  />
-                  <div
-                    className="absolute inset-y-0 left-0 bg-emerald-500 transition-all duration-75"
-                    style={{ width: `${activeHpPct}%` }}
-                  />
-                  {activeMember.shield > 0 && (
-                    <div
-                      className="absolute inset-y-0 right-0 bg-sky-300/80"
-                      style={{
-                        width: `${Math.min(100, (activeMember.shield / activeMember.maxHp) * 100)}%`,
-                      }}
-                    />
-                  )}
-                </div>
-                <div className="h-1.5 w-full bg-[#141820] border border-[#C9A66B]/60 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] transition-all duration-100"
-                    style={{ width: `${activeEnergyPct}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 下方小尺寸 2 名待命队友切换头像 */}
-          <div className="grid grid-cols-2 gap-1.5">
-            {benchMembers.map((member) => {
+          {/* 左侧：3 角色头像垂直排列 */}
+          <div className="flex flex-col gap-2 flex-1">
+            {activeSquad.map((member) => {
               const cfg = CHARACTERS[member.id];
+              const isActive = member.id === currentCharacter;
               const hpPct = Math.max(0, Math.min(100, (member.hp / member.maxHp) * 100));
               const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
-              const ultReady = member.alive && member.energy >= MAX_ENERGY;
 
               return (
                 <button
                   key={member.id}
                   type="button"
                   disabled={!member.alive}
-                  onClick={() => requestSwitchCharacter(member.id, ultReady)}
-                  className={`pixel-panel px-1.5 py-1 flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95 min-w-0 ${
-                    !member.alive ? 'opacity-40 grayscale cursor-not-allowed' : ''
-                  } ${ultReady ? '!border-[#F2D18B] shadow-[0_0_8px_#F2D18B]' : ''}`}
+                  onClick={() => requestSwitchCharacter(member.id, false)}
+                  className={`flex items-center gap-2 p-1.5 rounded cursor-pointer transition-all active:scale-95 ${
+                    isActive ? 'bg-[#2A7B76]/30 ring-1 ring-[#48B8B0]' : 'bg-[#1b2029]/60'
+                  } ${!member.alive ? 'opacity-40 grayscale' : ''}`}
                 >
+                  {/* 头像 */}
                   <div
-                    className="w-6 h-6 shrink-0 border border-white/50 flex items-center justify-center text-[10px] font-bold text-white"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0"
                     style={{ backgroundColor: cfg.hexPrimary }}
                   >
                     {member.name.slice(0, 1)}
                   </div>
-                  <div className="flex-1 min-w-0 text-left">
-                    <div className="flex items-center justify-between text-[9px] leading-none mb-0.5">
-                      <span className="text-slate-200 truncate">{member.name}</span>
-                      {ultReady && <span className="text-[#F2D18B] font-bold">ULT</span>}
+
+                  {/* 血条 + 能量条（更粗更明显） */}
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[10px] font-bold text-white truncate mb-0.5">
+                      {member.name}
                     </div>
-                    <div className="h-1.5 w-full bg-[#11151c] mb-0.5">
-                      <div className="h-full bg-emerald-400" style={{ width: `${hpPct}%` }} />
+                    {/* 血条 - 加粗 */}
+                    <div className="h-3 w-full bg-[#0a0d12] rounded-full overflow-hidden mb-1">
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full transition-all"
+                        style={{ width: `${hpPct}%` }}
+                      />
                     </div>
-                    <div className="h-1 w-full bg-[#11151c]">
-                      <div className="h-full bg-[#F2D18B]" style={{ width: `${enPct}%` }} />
+                    {/* 能量条 - 加粗 */}
+                    <div className="h-2 w-full bg-[#0a0d12] rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] rounded-full transition-all"
+                        style={{ width: `${enPct}%` }}
+                      />
                     </div>
                   </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 右侧：3 个大招按钮垂直排列 */}
+          <div className="flex flex-col gap-2">
+            {activeSquad.map((member) => {
+              const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
+              const ultReady = member.alive && member.energy >= MAX_ENERGY;
+
+              return (
+                <button
+                  key={`ult-${member.id}`}
+                  type="button"
+                  disabled={!ultReady}
+                  onClick={() => requestSwitchCharacter(member.id, true)}
+                  className={`w-12 h-12 rounded-full flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer transition-all active:scale-90 ${
+                    ultReady
+                      ? 'bg-[#C9A66B] text-black shadow-[0_0_12px_#F2D18B] animate-pulse'
+                      : 'bg-[#1b2029]/60 text-slate-500'
+                  } ${!member.alive ? 'opacity-30' : ''}`}
+                >
+                  <span>{Math.round(enPct)}%</span>
+                  <span className="text-[8px]">大招</span>
                 </button>
               );
             })}
@@ -286,7 +248,7 @@ export function BattleHUD() {
                 </div>
               </div>
               {showGoPrompt && (
-                <div className="absolute right-4 top-20 animate-go pixel-panel-gold px-3 py-1.5 text-base font-black tracking-widest text-[#F2D18B]">
+                <div className="absolute right-0 top-1/2 -translate-y-1/2 animate-go text-4xl font-black tracking-widest text-[#F2D18B] drop-shadow-[0_0_10px_rgba(242,209,139,0.8)]">
                   GO ➔
                 </div>
               )}

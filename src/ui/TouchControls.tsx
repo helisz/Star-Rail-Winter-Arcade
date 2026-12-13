@@ -7,12 +7,12 @@ interface TouchControlsProps {
   inputManager: InputManager | null;
 }
 
-// ==================== 几何常量 ====================
-const D0 = 96;           // 主攻击键直径
-const D1 = 54;           // 技能键直径
-const D2 = 46;           // 辅助键直径
+// ==================== 几何常量（放大 1.3 倍） ====================
+const D0 = 125;          // 主攻击键直径（96 * 1.3）
+const D1 = 70;           // 技能键直径（54 * 1.3）
+const D2 = 60;           // 辅助键直径（46 * 1.3）
 
-// 轨道半径
+// 轨道半径（保持不变，只放大按钮）
 const ORBIT_R1 = 110;    // 内环轨道半径
 const ORBIT_R2 = 170;    // 外环轨道半径
 
@@ -90,17 +90,7 @@ const SKILLS: SkillConfig[] = [
   },
 ];
 
-const POTION: SkillConfig = {
-  action: 'ITEM_1' as InputAction,
-  label: '血瓶',
-  sub: 'HP',
-  color: '#ef4444',
-  bgColor: '#450a0a',
-  borderColor: '#b91c1c',
-  charges: 3,
-  cooldown: 0,
-  polar: { angle: 90, radius: ORBIT_R1 + D1 + 10 },
-};
+// 血瓶已移除
 
 // ==================== 组件 ====================
 export function TouchControls({ inputManager }: TouchControlsProps) {
@@ -197,7 +187,7 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
             borderRadius: '50%',
             flexShrink: 0,
             border: `2px solid ${skill.borderColor}`,
-            backgroundColor: skill.bgColor,
+            backgroundColor: `${skill.bgColor}CC`, // 80% 透明度
             boxShadow: `
               inset 0 0 10px rgba(0,0,0,0.8),
               0 4px 10px rgba(0,0,0,0.6),
@@ -301,7 +291,7 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
               borderRadius: '50%',
               flexShrink: 0,
               border: '3px solid #c89b3c',
-              backgroundColor: '#2B303A',
+              backgroundColor: '#2B303ACC', // 80% 透明度
               boxShadow: `
                 inset 0 0 15px rgba(0,0,0,0.8),
                 0 5px 15px rgba(0,0,0,0.6),
@@ -338,8 +328,7 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
         {/* 内环 4 个主动技能 */}
         {SKILLS.map(renderSkillButton)}
 
-        {/* 外环辅助键（血瓶） */}
-        {renderSkillButton(POTION)}
+        {/* 外环辅助键（血瓶已移除） */}
       </div>
     </div>
   );
