@@ -696,7 +696,7 @@ export class GameEngine {
   private triggerUltimateCutin(): void {
     if (!this.player) return;
     const cfg = this.player.config;
-    this.ultFreezeTimer = 0.65;
+    this.ultFreezeTimer = 1.0; // 1秒动画，完全冻结
     this.triggerCameraShake(6, 4);
     useGameUIStore.getState().setUltimateCutin({
       characterId: cfg.id,
