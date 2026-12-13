@@ -149,7 +149,7 @@ export class GameEngine {
   private waveSpawned = false;
   private waveCleared = false;
   private currentBatchIndex = 0;
-  private batchSpawned = false;
+  private activeBatchCount = 0;
   private battleFinished = false;
 
   private combo = 0;
@@ -377,10 +377,15 @@ export class GameEngine {
     this.waveSpawned = true;
     this.waveCleared = false;
     this.currentBatchIndex = 0;
-    this.batchSpawned = false;
+    this.activeBatchCount = 0;
 
-    // 刷第一批
-    this.spawnBatch(wave, 0);
+    // 同时刷前 3 批（间隔 3 秒）
+    const initialBatches = Math.min(3, wave.batches.length);
+    for (let i = 0; i < initialBatches; i++) {
+      setTimeout(() => {
+        this.spawnBatch(wave, i);
+      }, i * 3000); // 每批间隔 3 秒
+    }
 
     if (wave.crates) {
       for (const cDef of wave.crates) {
@@ -399,8 +404,8 @@ export class GameEngine {
     const batch = wave.batches[batchIndex];
     if (!batch) return;
 
-    this.currentBatchIndex = batchIndex;
-    this.batchSpawned = true;
+    this.currentBatchIndex = Math.max(this.currentBatchIndex, batchIndex);
+    this.activeBatchCount++;
 
     const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
     for (const def of batch.enemies) {
@@ -1911,14 +1916,21 @@ export class GameEngine {
     const aliveEnemies = this.enemies.filter((e) => e.isAlive()).length;
     const currentWave = this.stage.waves[this.waveIndex];
 
-    // 当前批次打完了，刷下一批
-    if (this.waveSpawned && this.batchSpawned && aliveEnemies === 0 && currentWave) {
+    // 检测批次打完了，补充新批次（保持最多 3 批）
+    if (this.waveSpawned && currentWave && aliveEnemies === 0) {
+      // 当前批次打完了
+      if (this.activeBatchCount > 0) {
+        this.activeBatchCount--;
+      }
+
+      // 补充新批次（如果还有）
       const nextBatchIndex = this.currentBatchIndex + 1;
-      if (nextBatchIndex < currentWave.batches.length) {
-        // 刷下一批
-        this.spawnBatch(currentWave, nextBatchIndex);
-        return;
-      } else {
+      if (nextBatchIndex < currentWave.batches.length && this.activeBatchCount < 3) {
+        // 3 秒后刷下一批
+        setTimeout(() => {
+          this.spawnBatch(currentWave, nextBatchIndex);
+        }, 3000);
+      } else if (this.activeBatchCount === 0 && nextBatchIndex >= currentWave.batches.length) {
         // 所有批次打完，wave 完成
         this.waveCleared = true;
         AudioManager.playSfx('wave_clear');
