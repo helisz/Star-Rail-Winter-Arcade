@@ -255,6 +255,62 @@ export class EnemyEntity extends Entity25D {
         this.shadowRadiusY = 8;
         break;
 
+      case 'exploder_bot':
+        this.displayName = '自爆机器人';
+        this.isBoss = false;
+        this.maxHp = Math.round(200 * levelScale);
+        this.atk = Math.round(150 * levelScale); // 自爆伤害
+        this.moveSpeed = 120;
+        this.maxToughness = 0;
+        scale = 1.8;
+        this.hurtWidth = 32;
+        this.hurtHeight = 40;
+        this.shadowRadiusX = 16;
+        this.shadowRadiusY = 5;
+        break;
+
+      case 'sniper':
+        this.displayName = '狙击手';
+        this.isBoss = false;
+        this.maxHp = Math.round(150 * levelScale);
+        this.atk = Math.round(80 * levelScale);
+        this.moveSpeed = 60;
+        this.maxToughness = 0;
+        scale = 1.9;
+        this.hurtWidth = 28;
+        this.hurtHeight = 72;
+        this.shadowRadiusX = 16;
+        this.shadowRadiusY = 5;
+        break;
+
+      case 'shield_guardian':
+        this.displayName = '护盾卫士';
+        this.isBoss = false;
+        this.maxHp = Math.round(400 * levelScale);
+        this.atk = Math.round(60 * levelScale);
+        this.moveSpeed = 50;
+        this.maxToughness = 80;
+        scale = 2.0;
+        this.hurtWidth = 40;
+        this.hurtHeight = 85;
+        this.shadowRadiusX = 22;
+        this.shadowRadiusY = 7;
+        break;
+
+      case 'healer':
+        this.displayName = '治疗者';
+        this.isBoss = false;
+        this.maxHp = Math.round(180 * levelScale);
+        this.atk = Math.round(30 * levelScale);
+        this.moveSpeed = 70;
+        this.maxToughness = 0;
+        scale = 1.85;
+        this.hurtWidth = 30;
+        this.hurtHeight = 70;
+        this.shadowRadiusX = 16;
+        this.shadowRadiusY = 5;
+        break;
+
       case 'frostspawn':
         this.displayName = '霜晶造物';
         this.isBoss = false;
@@ -751,6 +807,18 @@ export class EnemyEntity extends Entity25D {
       }
     } else if (this.type === 'silvermane_lieutenant') {
       this.startWindup('melee', 0.72, '⚠ 扇形穿刺枪阵！');
+    } else if (this.type === 'exploder_bot') {
+      // 自爆机器人：接近后自爆
+      this.startWindup('melee', 0.3, '⚠ 自爆倒计时！');
+    } else if (this.type === 'sniper') {
+      // 狙击手：远程瞄准射击
+      this.startWindup('projectile', 0.8, '⚠ 狙击瞄准中！');
+    } else if (this.type === 'shield_guardian') {
+      // 护盾卫士：盾击
+      this.startWindup('melee', 0.6, '⚠ 盾击！');
+    } else if (this.type === 'healer') {
+      // 治疗者：无攻击，只逃跑
+      this.startWindup('melee', 0.5);
     } else {
       this.startWindup('melee', this.type === 'automaton_grizzly' ? 0.85 : 0.45);
     }
@@ -879,6 +947,53 @@ export class EnemyEntity extends Entity25D {
       g.poly([0, -34 + bob, 11, -20 + bob, 0, -6 + bob, -11, -20 + bob]).fill(bodyColor);
       g.rect(-4, -24 + bob, 8, 6).fill(flash ? 0xffffff : 0xcffafe);
       g.rect(2, -23 + bob, 4, 3).fill(this.state === 'WINDUP' ? PALETTE.danger : 0x164e63);
+    } else if (this.type === 'exploder_bot') {
+      // 自爆机器人：圆形身体 + 红色核心
+      const bodyColor = flash ? 0xffffff : 0x7f1d1d;
+      const coreColor = this.state === 'WINDUP' ? 0xff0000 : 0xdc2626;
+      g.circle(0, -20 + bob, 14).fill(bodyColor);
+      g.circle(0, -20 + bob, 8).fill(coreColor);
+      g.rect(-10, -8, 4, 8).fill(0x1f2937);
+      g.rect(6, -8, 4, 8).fill(0x1f2937);
+      // 自爆倒计时闪烁
+      if (this.state === 'WINDUP') {
+        const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 30);
+        g.circle(0, -20 + bob, 18).stroke({ color: 0xff0000, width: 2, alpha: pulse });
+      }
+    } else if (this.type === 'sniper') {
+      // 狙击手：瘦长身体 + 狙击枪
+      const bodyColor = flash ? 0xffffff : 0x1e3a5f;
+      g.rect(-6, -36 + bob, 12, 28).fill(bodyColor);
+      g.rect(-4, -44 + bob, 8, 8).fill(0x94a3b8);
+      g.rect(6, -32 + bob, 16, 4).fill(0x475569); // 枪管
+      g.rect(-4, -8, 4, 8).fill(0x1f2937);
+      g.rect(0, -8, 4, 8).fill(0x1f2937);
+      // 瞄准红线
+      if (this.state === 'WINDUP') {
+        this.telegraphGfx.rect(10, -30 + bob, 200, 2).fill({ color: 0xff0000, alpha: 0.6 });
+      }
+    } else if (this.type === 'shield_guardian') {
+      // 护盾卫士：宽厚身体 + 大盾
+      const bodyColor = flash ? 0xffffff : 0x2d4361;
+      const shieldColor = flash ? 0xffffff : 0x4b5563;
+      g.rect(-10, -40 + bob, 20, 32).fill(bodyColor);
+      g.rect(-8, -48 + bob, 16, 8).fill(0x94a3b8);
+      g.rect(10, -38 + bob, 8, 28).fill(shieldColor); // 盾牌
+      g.rect(-8, -8, 6, 8).fill(0x1f2937);
+      g.rect(2, -8, 6, 8).fill(0x1f2937);
+      // 盾击预警
+      if (this.state === 'WINDUP') {
+        this.telegraphGfx.rect(14, -36 + bob, 60, 24).fill({ color: PALETTE.danger, alpha: 0.3 });
+      }
+    } else if (this.type === 'healer') {
+      // 治疗者：长袍 + 治疗光环
+      const bodyColor = flash ? 0xffffff : 0x166534;
+      g.poly([0, -40 + bob, 12, -8, -12, -8]).fill(bodyColor);
+      g.rect(-4, -48 + bob, 8, 8).fill(0xf1dec9);
+      g.rect(-2, -44 + bob, 4, 4).fill(0x22c55e);
+      // 治疗光环
+      const healPulse = 0.3 + 0.3 * Math.sin(this.animTime * 4);
+      g.circle(0, -24 + bob, 20).stroke({ color: 0x22c55e, width: 1.5, alpha: healPulse });
     } else {
       const bodyColor = flash ? 0xffffff : 0x2d3748;
       const accent = flash ? 0xffffff : 0x63b3ed;
