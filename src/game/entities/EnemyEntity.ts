@@ -94,6 +94,7 @@ export class EnemyEntity extends Entity25D {
   private readonly telegraphGfx = new Graphics();
   private readonly rigScale: number;
   public batchIndex = 0; // 所属批次索引（用于批次存活统计）
+  public waveIndex = 0; // 所属 wave 索引（跨波防串扰）
 
   constructor(id: number, type: EnemyType, worldX: number, worldY: number, levelScale = 1, batchIndex = 0) {
     super();

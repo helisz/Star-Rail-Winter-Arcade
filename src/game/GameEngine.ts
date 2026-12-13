@@ -155,6 +155,8 @@ export class GameEngine {
   private currentBatchIndex = 0;
   private spawnQueue: number[] = [];
   private spawnCooldown = 0;
+  /** 已触发预告但尚未落地的敌人数（1 秒光效窗口），用于阻止 wave 提前判定完成 */
+  private pendingSpawnEffects = 0;
   private battleFinished = false;
 
   private combo = 0;
@@ -398,6 +400,7 @@ export class GameEngine {
     this.currentBatchIndex = 0;
     this.spawnQueue = [];
     this.spawnCooldown = 0;
+    this.pendingSpawnEffects = 0;
 
     // 初始入队前 3 批（最多 3 批同时在場）
     const initialBatches = Math.min(3, wave.batches.length);
@@ -425,6 +428,7 @@ export class GameEngine {
   /** 从队列中按冷却时间逐批刷出 */
   private flushSpawnQueue(wave: StageWaveDef): void {
     if (this.spawnQueue.length === 0) return;
+    if (this.waveCleared) return;
     if (this.spawnCooldown > 0) return;
     // 场上存活批次数已达上限，等待
     if (this.countAliveBatches() >= MAX_CONCURRENT_BATCHES) return;
@@ -438,7 +442,7 @@ export class GameEngine {
   private countAliveBatches(): number {
     const alive = new Set<number>();
     for (const e of this.enemies) {
-      if (e.isAlive()) alive.add(e.batchIndex);
+      if (e.isAlive() && e.waveIndex === this.waveIndex) alive.add(e.batchIndex);
     }
     return alive.size;
   }
@@ -474,6 +478,7 @@ export class GameEngine {
           levelScale,
           batchIndex
         );
+        enemy.waveIndex = this.waveIndex;
         enemy.setGroundBounceCallback((bounced) => this.handleEnemyGroundBounce(bounced));
         this.enemies.push(enemy);
         this.entityLayer.addChild(enemy.container);
@@ -486,6 +491,7 @@ export class GameEngine {
   }
 
   private createSpawnEffect(x: number, y: number, onComplete: () => void): void {
+    this.pendingSpawnEffects += 1;
     // 创建光圈效果
     const effect = new Container();
     effect.x = x;
@@ -526,6 +532,7 @@ export class GameEngine {
       this.entityLayer.removeChild(effect);
       effect.destroy({ children: true });
       onComplete();
+      this.pendingSpawnEffects = Math.max(0, this.pendingSpawnEffects - 1);
     }, 1000);
   }
 
@@ -2003,10 +2010,16 @@ export class GameEngine {
     }
 
     const aliveBatches = this.countAliveBatches();
-    const canSpawnMore = this.currentBatchIndex + 1 < currentWave.batches.length;
+    const allBatchesSpawned = this.currentBatchIndex >= currentWave.batches.length - 1;
 
-    // 补充队列：队列空 + 还有未刷批次 + 场上批次未达上限
-    if (this.spawnQueue.length === 0 && canSpawnMore && aliveBatches < MAX_CONCURRENT_BATCHES) {
+    // 补充队列：仅在本波尚未打完、队列空、还有未刷批次、场上未达上限时补一批
+    // 关键：waveCleared 之前不补，防止清完最后一帧又插一批导致 GO 延后出现
+    if (
+      !this.waveCleared &&
+      !allBatchesSpawned &&
+      this.spawnQueue.length === 0 &&
+      aliveBatches < MAX_CONCURRENT_BATCHES
+    ) {
       this.currentBatchIndex += 1;
       this.spawnQueue.push(this.currentBatchIndex);
     }
@@ -2014,13 +2027,13 @@ export class GameEngine {
     // 按冷却逐批刷出
     this.flushSpawnQueue(currentWave);
 
-    // wave 完成判定：无存活敌人 + 队列空 + 所有批次已刷完
-    const allBatchesSpawned = this.currentBatchIndex >= currentWave.batches.length - 1;
+    // wave 完成判定：无存活敌人 + 队列空 + 所有批次已刷完 + 无待落地的预告
     if (
       !this.waveCleared &&
       aliveBatches === 0 &&
       this.spawnQueue.length === 0 &&
       allBatchesSpawned &&
+      this.pendingSpawnEffects === 0 &&
       this.isAllBatchesCleared(currentWave)
     ) {
       this.waveCleared = true;
@@ -2034,10 +2047,13 @@ export class GameEngine {
       }
     }
 
-    // 进入下一 wave
+    // 进入下一 wave：本波已清完 + 玩家走到下一波触发点
     if (this.waveCleared && this.waveIndex < this.stage.waves.length - 1) {
       const nextWave = this.stage.waves[this.waveIndex + 1];
       if (this.player.worldX >= nextWave.triggerX) {
+        // 切换前清空残留队列与预告计数，避免跨波串刷
+        this.spawnQueue = [];
+        this.spawnCooldown = 0;
         this.spawnWave(this.waveIndex + 1);
       }
     }
@@ -2046,7 +2062,9 @@ export class GameEngine {
   /** 检查当前 wave 所有批次是否都已刷出并清空 */
   private isAllBatchesCleared(wave: StageWaveDef): boolean {
     for (let i = 0; i < wave.batches.length; i += 1) {
-      const hasAlive = this.enemies.some((e) => e.isAlive() && e.batchIndex === i);
+      const hasAlive = this.enemies.some(
+        (e) => e.isAlive() && e.waveIndex === this.waveIndex && e.batchIndex === i
+      );
       if (hasAlive) return false;
     }
     return true;
