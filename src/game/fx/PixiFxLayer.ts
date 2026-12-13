@@ -93,6 +93,10 @@ export interface FxSpawnOptions {
   palette?: PaletteName;
   layer?: 'back' | 'front';
   seed?: number;
+  /** 本作角色像素高度；pixelfx 基准是 38px，用来等比缩放特效 */
+  actorHeight?: number;
+  /** 尺寸权重：命中火花 0.65，地面/技能演出 1.0 */
+  sizeWeight?: number;
 }
 
 const MAX_ACTIVE = 24;
@@ -155,8 +159,10 @@ export class PixiFxLayer {
     const [ox, oy] = meta?.origin ?? [w / 2, h];
 
     const fx = createFx(mod as never, {
-      x: 0,
-      y: 0,
+      // 关键：painter.place(x, y) 决定 origin 在 canvas 内的落点。传 0 会把整个
+      // 特效画到 canvas 左上角（只露出一角的根因），必须传 meta.origin。
+      x: ox,
+      y: oy,
       flip: opts.flip ?? false,
       seed: opts.seed ?? Math.floor(Math.random() * 1e9),
       palette: opts.palette ? [...PALETTES[opts.palette]] : undefined,
@@ -183,11 +189,18 @@ export class PixiFxLayer {
     source.update();
 
     const sprite = new Sprite(texture);
-    // 把特效原点 (ox, oy) 对齐到世界坐标 (x, y)
-    sprite.anchor.set(ox / w, oy / h);
+    // pixelfx 约定：(0,0) 是锚点（命中点/角色脚下），origin 是锚点在 canvas 内的像素坐标。
+    // 水平翻转时绘制内容镜像，锚点的 canvas x 也要跟着镜像。
+    const flip = opts.flip ?? false;
+    const anchorPxX = flip ? w - ox : ox;
+    sprite.anchor.set(anchorPxX / w, oy / h);
     sprite.x = opts.x;
     sprite.y = opts.y;
-    const s = opts.scale ?? 1;
+
+    // pixelfx 特效按 24x38 标准角色绘制。本作角色 78px，理论比 2.05x；
+    // 命中火花按满比会盖过角色，取 0.65 权重让火花贴身而不糊脸。
+    const actorRatio = opts.actorHeight ? opts.actorHeight / 38 : 1;
+    const s = (opts.scale ?? 1) * actorRatio * (opts.sizeWeight ?? 1);
     sprite.scale.set(s);
     // 15 = 在实体层(10)之上、VFX 层(20)之下
     sprite.zIndex = opts.layer === 'back' ? 8 : 15;

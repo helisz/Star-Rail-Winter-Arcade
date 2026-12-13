@@ -1027,14 +1027,22 @@ export class GameEngine {
       palette = 'physical';
     }
 
+    const isGroundEffect = effectId === 'impacts/ground-slam' || effectId === 'melee/spin-slash';
     void this.fxLayer.spawn(
       {
         effectId,
         x,
-        y,
+        // 命中类特效的 origin 就是命中点本身（AUTHORING: point of impact）。
+        // 只有地面特效（ground-slam 等）才需要下移到脚下。
+        y: isGroundEffect ? y + Math.round((this.player?.hurtHeight ?? 78) * 0.45) : y,
         palette,
         flip: (this.player?.worldX ?? 0) > x,
         layer: 'front',
+        // 本作角色 hurtHeight=78，pixelfx 基准 38px，等比放大保持特效占比；
+        // 命中火花用 0.65 权重避免盖住角色，技能/地面演出用满比
+        actorHeight: this.player?.hurtHeight ?? 78,
+        sizeWeight:
+          effectId.startsWith('impacts/') || effectId.startsWith('melee/') ? 0.65 : 1.0,
       },
       this.worldContainer
     );
