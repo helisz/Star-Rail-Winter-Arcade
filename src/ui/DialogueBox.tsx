@@ -176,6 +176,9 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
   }, [autoPlay, isTyping, showChapter, line]);
 
   const handleNext = useCallback(() => {
+    // 如果对话已完成，不响应
+    if (currentLine < 0) return;
+
     AudioManager.playSfx('ui_click');
     if (isTyping) {
       setDisplayText(line?.text ?? '');
@@ -192,6 +195,9 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
   }, [isTyping, line, currentLine, script, onComplete]);
 
   const handleClick = () => {
+    // 如果对话已完成，不响应点击
+    if (currentLine < 0) return;
+
     if (showChapter) {
       setShowChapter(false);
       return;
@@ -206,6 +212,9 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
   // 键盘支持
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // 如果对话已完成，不响应键盘事件
+      if (currentLine < 0) return;
+
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyJ') {
         e.preventDefault();
         handleClick();
@@ -217,7 +226,7 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleClick, onSkip, onComplete]);
+  }, [handleClick, onSkip, onComplete, currentLine]);
 
   if (!script || !line || currentLine < 0) {
     return null;
