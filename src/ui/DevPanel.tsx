@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useGameUIStore } from '../store/useGameUIStore';
 import { LIGHT_CONES } from '../game/lightcone/types';
 import { generateRelic, type RelicSlot } from '../game/relic/types';
-import { ALL_CHARACTER_IDS } from '../game/constants';
+import { ALL_CHARACTER_IDS, getMaxLevel, ASCENSION_REQUIREMENTS } from '../game/constants';
 
 // 角色适配光锥映射
 const CHARACTER_LIGHT_CONE_MAP: Record<string, string> = {
@@ -38,28 +38,64 @@ export function DevPanel() {
   const recordStageClear = useGameUIStore((s) => s.recordStageClear);
   const equipLightCone = useGameUIStore((s) => s.equipLightCone);
   const equipRelic = useGameUIStore((s) => s.equipRelic);
+  const [targetLevel, setTargetLevel] = useState(20);
 
-  // 一键为所有角色装备适配的光锥和遗器
+  // 一键设置所有角色等级
+  const setAllCharacterLevels = (level: number) => {
+    if (!saveData) return;
+    const newData = { ...saveData };
+    for (const char of newData.characters) {
+      char.level = level;
+      // 根据等级自动设置突破阶段
+      for (let i = ASCENSION_REQUIREMENTS.length - 1; i >= 0; i--) {
+        if (level <= ASCENSION_REQUIREMENTS[i].maxLevel) {
+          char.ascension = i;
+          break;
+        }
+      }
+    }
+    useGameUIStore.setState({ saveData: newData });
+    alert(`已将所有角色设置为 Lv.${level}！`);
+  };
+
+  // 一键为所有角色装备适配的光锥和遗器（按角色等级）
   const equipAllCharacters = () => {
     if (!saveData) return;
 
     for (const charId of ALL_CHARACTER_IDS) {
+      const charSave = saveData.characters.find((c) => c.id === charId);
+      const charLevel = charSave?.level ?? 1;
+      const charAscension = charSave?.ascension ?? 0;
+      const maxEquipLevel = getMaxLevel(charAscension);
+
       const lightConeId = CHARACTER_LIGHT_CONE_MAP[charId];
       const relicSetId = CHARACTER_RELIC_SET_MAP[charId];
 
-      // 添加并装备光锥
+      // 添加并装备光锥（等级 = min(角色等级, 装备上限)）
+      const lcLevel = Math.min(charLevel, maxEquipLevel);
       addLightCone(lightConeId);
+      // 更新光锥等级
+      const newData = useGameUIStore.getState().saveData;
+      if (newData) {
+        const lc = newData.inventory.lightCones.find((l) => l.id === lightConeId);
+        if (lc) {
+          lc.level = lcLevel;
+          lc.ascension = charAscension;
+        }
+        useGameUIStore.setState({ saveData: newData });
+      }
       equipLightCone(charId, lightConeId);
 
-      // 添加并装备 6 件遗器
+      // 添加并装备 6 件遗器（等级 = min(角色等级, 装备上限)）
       for (let slot = 0; slot < 6; slot++) {
         const relic = generateRelic(slot as RelicSlot, 5, relicSetId);
+        relic.level = Math.min(charLevel, relic.maxLevel);
         addRelic(relic);
         equipRelic(charId, slot, relic.id);
       }
     }
 
-    alert('已为所有角色装备适配的光锥和遗器！');
+    alert(`已为所有角色装备 Lv.${targetLevel} 适配的光锥和遗器！`);
   };
 
   if (!isOpen) {
@@ -150,6 +186,41 @@ export function DevPanel() {
           )}
         </section>
 
+        {/* 一键等级设置 */}
+        <section className="mb-3">
+          <h3 className="text-xs font-bold text-[#48b8b0] mb-1">角色等级</h3>
+          <div className="flex gap-1 items-center mb-1">
+            <input
+              type="number"
+              min={1}
+              max={70}
+              value={targetLevel}
+              onChange={(e) => setTargetLevel(Math.max(1, Math.min(70, parseInt(e.target.value) || 1)))}
+              className="w-16 px-1 py-0.5 bg-[#1b2029] border border-[#2A7B76] text-white text-[10px] rounded"
+            />
+            <button
+              className="px-2 py-0.5 bg-[#2a7b76] text-white text-[10px] rounded"
+              onClick={() => setAllCharacterLevels(targetLevel)}
+            >
+              设置所有角色等级
+            </button>
+          </div>
+          <div className="flex gap-1 flex-wrap">
+            {[1, 10, 20, 30, 40, 50, 60, 70].map((lv) => (
+              <button
+                key={lv}
+                className="px-1.5 py-0.5 bg-[#1f242e] border border-[#333c4a] text-[10px] text-slate-300 rounded"
+                onClick={() => {
+                  setTargetLevel(lv);
+                  setAllCharacterLevels(lv);
+                }}
+              >
+                Lv.{lv}
+              </button>
+            ))}
+          </div>
+        </section>
+
         {/* 一键装备 */}
         <section className="mb-3">
           <h3 className="text-xs font-bold text-[#48b8b0] mb-1">一键装备</h3>
@@ -160,7 +231,7 @@ export function DevPanel() {
             为所有角色装备适配光锥+遗器
           </button>
           <div className="mt-1 text-[9px] text-slate-500">
-            根据角色定位自动选择最合适的光锥和遗器套装
+            根据角色当前等级自动匹配装备等级和属性
           </div>
         </section>
 
