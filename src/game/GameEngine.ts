@@ -150,6 +150,7 @@ export class GameEngine {
   private waveCleared = false;
   private currentBatchIndex = 0;
   private activeBatchCount = 0;
+  private isRefilling = false;
   private battleFinished = false;
 
   private combo = 0;
@@ -1917,7 +1918,10 @@ export class GameEngine {
     const currentWave = this.stage.waves[this.waveIndex];
 
     // 检测批次打完了，补充新批次（保持最多 3 批）
-    if (this.waveSpawned && currentWave && aliveEnemies === 0) {
+    // 添加状态标记防止重复触发
+    if (this.waveSpawned && currentWave && aliveEnemies === 0 && !this.isRefilling) {
+      this.isRefilling = true;
+
       // 当前批次打完了
       if (this.activeBatchCount > 0) {
         this.activeBatchCount--;
@@ -1929,11 +1933,13 @@ export class GameEngine {
         // 3 秒后刷下一批
         setTimeout(() => {
           this.spawnBatch(currentWave, nextBatchIndex);
+          this.isRefilling = false;
         }, 3000);
       } else if (this.activeBatchCount === 0 && nextBatchIndex >= currentWave.batches.length) {
         // 所有批次打完，wave 完成
         this.waveCleared = true;
         AudioManager.playSfx('wave_clear');
+        this.isRefilling = false;
 
         if (this.waveIndex >= this.stage.waves.length - 1) {
           this.battleFinished = true;
@@ -1941,6 +1947,8 @@ export class GameEngine {
           useGameUIStore.getState().setModal('VICTORY');
           return;
         }
+      } else {
+        this.isRefilling = false;
       }
     }
 
