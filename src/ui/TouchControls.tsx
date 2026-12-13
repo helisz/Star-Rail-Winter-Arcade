@@ -12,9 +12,7 @@ const D0 = 96;           // 主攻击键直径
 const D1 = 54;           // 技能键直径
 const D2 = 46;           // 辅助键直径
 
-const R0 = D0 / 2;       // 48
-
-// 轨道半径（修正后确保无重叠）
+// 轨道半径
 const ORBIT_R1 = 110;    // 内环轨道半径
 const ORBIT_R2 = 170;    // 外环轨道半径
 
@@ -40,8 +38,8 @@ interface SkillConfig {
   color: string;
   bgColor: string;
   borderColor: string;
-  charges: number;       // 充能次数
-  cooldown: number;      // 冷却时间（秒），0=无冷却
+  charges: number;
+  cooldown: number;
   polar: PolarPosition;
 }
 
@@ -93,7 +91,7 @@ const SKILLS: SkillConfig[] = [
 ];
 
 const POTION: SkillConfig = {
-  action: 'ITEM_1' as InputAction, // 血瓶
+  action: 'ITEM_1' as InputAction,
   label: '血瓶',
   sub: 'HP',
   color: '#ef4444',
@@ -101,7 +99,7 @@ const POTION: SkillConfig = {
   borderColor: '#b91c1c',
   charges: 3,
   cooldown: 0,
-  polar: { angle: 90, radius: ORBIT_R1 + D1 + 10 }, // 弹反正上方
+  polar: { angle: 90, radius: ORBIT_R1 + D1 + 10 },
 };
 
 // ==================== 组件 ====================
@@ -168,27 +166,26 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
     },
   });
 
-  // 渲染技能按钮
+  // 渲染技能按钮（方案 2：圆心锚点 + transform）
   const renderSkillButton = (skill: SkillConfig) => {
     const { dx, dy } = polarToCartesian(skill.polar);
     const size = skill.polar.radius === ORBIT_R2 ? D2 : D1;
-    const radius = size / 2;
-
-    // 主按钮中心在容器中的位置：right = R0, bottom = R0
-    // 技能按钮中心 = 主按钮中心 + (dx, dy)
-    // 技能按钮定位：right = R0 - dx - radius, bottom = R0 + dy - radius
-    const cssRight = R0 - dx - radius;
-    const cssBottom = R0 + dy - radius;
 
     return (
       <div
         key={skill.action}
         className="absolute pointer-events-auto"
         style={{
-          right: cssRight,
-          bottom: cssBottom,
+          // 圆心锚点：所有按钮统一定位在主按钮圆心
+          right: D0 / 2,
+          bottom: D0 / 2,
           width: size,
           height: size,
+          // 用 margin 抵消自身半径，使按钮中心对准锚点
+          marginRight: -size / 2,
+          marginBottom: -size / 2,
+          // 极坐标偏移
+          transform: `translate(${dx}px, ${dy}px)`,
         }}
       >
         <button
@@ -208,7 +205,6 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
             `,
           }}
         >
-          {/* 技能名称 */}
           <span
             className="text-xs font-bold leading-none"
             style={{ color: skill.color }}
@@ -286,7 +282,7 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
           height: D0,
         }}
       >
-        {/* 主攻击键（极坐标原点，锚定在容器右下角） */}
+        {/* 主攻击键（极坐标原点） */}
         <div
           className="absolute pointer-events-auto"
           style={{
