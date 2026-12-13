@@ -286,7 +286,7 @@ export function BattleHUD() {
                 </div>
               </div>
               {showGoPrompt && (
-                <div className="animate-go pixel-panel-gold px-3 py-1.5 text-base font-black tracking-widest text-[#F2D18B]">
+                <div className="absolute right-4 top-20 animate-go pixel-panel-gold px-3 py-1.5 text-base font-black tracking-widest text-[#F2D18B]">
                   GO ➔
                 </div>
               )}

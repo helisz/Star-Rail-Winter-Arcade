@@ -334,7 +334,8 @@ export function DialogueBox({ scriptId, onComplete, onSkip }: DialogueBoxProps) 
                 <button
                   type="button"
                   onClick={() => {
-                    onSkip?.();
+                    // 跳过对话阶段：直接关闭对话，进入战斗
+                    setCurrentLine(-1);
                     onComplete();
                   }}
                   className="px-3 py-1.5 bg-[#1b2029] border border-[#C9A66B] text-[#F2D18B] text-xs rounded min-h-[36px]"
