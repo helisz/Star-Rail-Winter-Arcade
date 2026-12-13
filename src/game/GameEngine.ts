@@ -790,6 +790,43 @@ export class GameEngine {
       this.vfx?.spawnText(player.worldX, player.worldY - 94, '全队 +35% HP', '#34D399', 13);
       return;
     }
+    // 姬子：熔火爆裂 - 范围火焰伤害
+    if (payload.kind === 'skill1' && cfg.id === 'himeko') {
+      this.vfx?.spawnSlamImpact(player.worldX + player.facing * 60, player.worldY, 0xFF6B35, 80);
+      // 范围伤害在下方统一处理
+    }
+    // 姬子：天基轨道炮 - 全屏火焰雨
+    if (payload.kind === 'ultimate' && cfg.id === 'himeko') {
+      this.vfx?.spawnSkyRain(player.worldX, 0xFF6B35, 20);
+      this.vfx?.spawnText(player.worldX, player.worldY - 94, '天基轨道炮！', '#FF6B35', 14);
+    }
+    // 瓦尔特：虚空黑洞 - 聚怪
+    if (payload.kind === 'skill1' && cfg.id === 'welt') {
+      const pullX = player.worldX + player.facing * 80;
+      for (const enemy of this.enemies) {
+        if (!enemy.isAlive()) continue;
+        const dx = pullX - enemy.worldX;
+        if (Math.abs(dx) < 200) {
+          enemy.worldX += dx * 0.3; // 向黑洞中心拉扯
+        }
+      }
+      this.vfx?.spawnSlamImpact(pullX, player.worldY, 0x9C27B0, 60);
+    }
+    // 瓦尔特：时空断裂 - 时停
+    if (payload.kind === 'ultimate' && cfg.id === 'welt') {
+      this.vfx?.spawnText(player.worldX, player.worldY - 94, '时空断裂！', '#9C27B0', 14);
+      // 时停效果：敌人减速
+      for (const enemy of this.enemies) {
+        if (enemy.isAlive()) {
+          enemy.slowTimer = Math.max(enemy.slowTimer, 2.0); // 2秒减速
+        }
+      }
+    }
+    // 希儿：蝶影纷飞 - 多段单体爆发
+    if (payload.kind === 'ultimate' && cfg.id === 'seele') {
+      this.vfx?.spawnSlash(player.worldX + player.facing * 50, player.worldY - 40, player.facing, 0xE91E63, true, 0);
+      this.vfx?.spawnText(player.worldX, player.worldY - 94, '蝶影纷飞！', '#E91E63', 14);
+    }
 
     // 远程/特殊弹道派生（三月七冰箭系列、娜塔莎抛物线榴弹系列）
     if (payload.isRanged && payload.rangedStyle) {
@@ -1352,6 +1389,38 @@ export class GameEngine {
       AudioManager.playSfx('break');
       useGameUIStore.getState().pushCallout('创世绝响爆发！', '#E65353');
       this.applyEnemyHitToPlayer(damage, enemy.facing, enemy);
+      return;
+    }
+
+    // 自爆机器人爆炸
+    if (kind === 'explode') {
+      this.vfx?.spawnSlamImpact(enemy.worldX, enemy.worldY, 0xFF4500, 100);
+      this.triggerCameraShake(6, 4);
+      AudioManager.playSfx('break');
+      useGameUIStore.getState().pushCallout('自爆机器人爆炸！', '#FF4500');
+      // 范围伤害
+      const dx = Math.abs(this.player.worldX - enemy.worldX);
+      const dy = Math.abs(this.player.worldY - enemy.worldY);
+      if (dx < 120 && dy < 60) {
+        this.applyEnemyHitToPlayer(damage * 2, enemy.facing, enemy);
+      }
+      // 自爆后死亡
+      enemy.applyDamage(99999, 0, 0, 0);
+      return;
+    }
+
+    // 治疗者治疗盟友
+    if (kind === 'heal_allies') {
+      AudioManager.playSfx('skill');
+      for (const ally of this.enemies) {
+        if (!ally.isAlive() || ally.id === enemy.id) continue;
+        const dx = Math.abs(ally.worldX - enemy.worldX);
+        if (dx < rangeX) {
+          ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * 0.15));
+          this.vfx?.spawnText(ally.worldX, ally.worldY - 60, '+15%', '#34D399', 10);
+        }
+      }
+      this.vfx?.spawnText(enemy.worldX, enemy.worldY - 60, '治疗脉冲', '#34D399', 11);
       return;
     }
 

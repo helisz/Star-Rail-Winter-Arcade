@@ -7,6 +7,8 @@ import {
   STAGES,
 } from '../game/constants';
 import { useGameUIStore } from '../store/useGameUIStore';
+import { DialogueBox } from './DialogueBox';
+import { useState } from 'react';
 
 export function StageMapScreen() {
   const selectedStageId = useGameUIStore((s) => s.selectedStageId);
@@ -20,6 +22,20 @@ export function StageMapScreen() {
 
   const stage = STAGES.find((s) => s.id === selectedStageId) ?? STAGES[0];
   const totalItems = loadoutItems.reduce((sum, slot) => sum + slot.count, 0);
+  const [showDialogue, setShowDialogue] = useState(false);
+  const [dialogueScript, setDialogueScript] = useState<string | null>(null);
+
+  // 检查是否有剧情
+  const hasStory = ['1-1', '1-4', '2-3'].includes(selectedStageId);
+
+  const handleStartBattle = () => {
+    if (hasStory) {
+      setDialogueScript(`stage_${selectedStageId.replace('-', '_')}`);
+      setShowDialogue(true);
+    } else {
+      startBattle();
+    }
+  };
 
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-[#1a202a] safe-x py-2 overflow-y-auto">
@@ -196,7 +212,7 @@ export function StageMapScreen() {
                 onClick={() => {
                   AudioManager.unlock();
                   AudioManager.playSfx('ui_click');
-                  startBattle(stage.id);
+                  handleStartBattle();
                 }}
                 className="pixel-btn-jade px-6 py-2 text-xs font-bold tracking-widest text-white cursor-pointer"
               >
@@ -206,6 +222,21 @@ export function StageMapScreen() {
           </div>
         </div>
       </div>
+
+      {/* 剧情对话 */}
+      {showDialogue && dialogueScript && (
+        <DialogueBox
+          scriptId={dialogueScript}
+          onComplete={() => {
+            setShowDialogue(false);
+            startBattle(stage.id);
+          }}
+          onSkip={() => {
+            setShowDialogue(false);
+            startBattle(stage.id);
+          }}
+        />
+      )}
     </div>
   );
 }

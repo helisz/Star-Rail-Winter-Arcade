@@ -541,6 +541,18 @@ export class PlayerEntity extends Entity25D {
       if (isSkill2 && (this.characterId === 'trailblazer' || this.characterId === 'march7th')) {
         callbacks.onGainShield(Math.round(this.config.maxHp * 0.22));
       }
+      // 姬子：熔火爆裂 - 范围火焰伤害
+      if (this.characterId === 'himeko' && !isSkill2) {
+        // 额外范围伤害在 GameEngine 中处理
+      }
+      // 瓦尔特：虚空黑洞 - 聚怪控制
+      if (this.characterId === 'welt' && !isSkill2) {
+        // 聚怪效果在 GameEngine 中处理
+      }
+      // 希儿：幻影突袭 - 位移+单体高伤
+      if (this.characterId === 'seele' && !isSkill2) {
+        this.vx = this.facing * 200; // 更远位移
+      }
       callbacks.onPlaySfx('skill');
       callbacks.onCallout(isSkill2 ? this.config.skill2Name : this.config.skill1Name, '#48B8B0');
     }

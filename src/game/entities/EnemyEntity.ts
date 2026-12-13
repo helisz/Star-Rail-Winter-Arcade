@@ -23,7 +23,9 @@ export interface EnemyAttackEvent {
     | 'summon_hand'
     | 'summon_guards'
     | 'summon_pillars'
-    | 'genesis_blast';
+    | 'genesis_blast'
+    | 'heal_allies'
+    | 'explode';
   damage: number;
   rangeX: number;
 }
@@ -613,6 +615,17 @@ export class EnemyEntity extends Entity25D {
       }
     }
 
+    // 自爆机器人：低血量时自爆
+    if (this.type === 'exploder_bot' && this.hp / this.maxHp <= 0.3 && this.state !== 'WINDUP' && this.state !== 'ATTACK') {
+      this.startWindup('melee', 0.8, '⚠ 自爆机器人即将爆炸！');
+    }
+
+    // 治疗者：定期治疗周围敌人
+    if (this.type === 'healer' && this.specialCooldown <= 0 && this.state === 'IDLE') {
+      this.specialCooldown = 5.0;
+      onAttack({ enemy: this, kind: 'heal_allies', damage: 0, rangeX: 150 });
+    }
+
     if (
       this.type === 'boss_cocolia' &&
       !this.cocoliaSummonedPillars &&
@@ -690,10 +703,16 @@ export class EnemyEntity extends Entity25D {
                 ? 115
                 : this.type === 'silvermane_lieutenant'
                   ? 65
-                  : 46;
+                  : this.type === 'sniper'
+                    ? 200 // 狙击手保持距离
+                    : this.type === 'shield_guardian'
+                      ? 40 // 护盾卫士贴近
+                      : this.type === 'healer'
+                        ? 120 // 治疗者中距离
+                        : 46;
 
         const isRangedEnemy =
-          this.type === 'frostspawn' || this.type === 'automaton_beetle';
+          this.type === 'frostspawn' || this.type === 'automaton_beetle' || this.type === 'sniper';
         const inRange = isRangedEnemy
           ? absDx <= 205 && absDx >= 70 && absDy <= 20
           : absDx <= desiredRangeX + 14 && absDy <= 18;
@@ -704,6 +723,9 @@ export class EnemyEntity extends Entity25D {
           this.state = 'CHASE';
           let moveDirX = 0;
           if (isRangedEnemy && absDx < 70) {
+            moveDirX = -Math.sign(dx || 1);
+          } else if (this.type === 'sniper' && absDx < 150) {
+            // 狙击手保持更远距离
             moveDirX = -Math.sign(dx || 1);
           } else if (absDx > desiredRangeX) {
             moveDirX = Math.sign(dx);
