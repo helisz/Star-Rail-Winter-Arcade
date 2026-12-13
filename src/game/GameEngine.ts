@@ -38,6 +38,7 @@ import type {
   CharacterId,
   SquadMemberState,
   StageConfig,
+  StageWaveDef,
 } from './types';
 import { VfxManager } from './VfxManager';
 import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
@@ -147,6 +148,8 @@ export class GameEngine {
   private waveIndex = 0;
   private waveSpawned = false;
   private waveCleared = false;
+  private currentBatchIndex = 0;
+  private batchSpawned = false;
   private battleFinished = false;
 
   private combo = 0;
@@ -373,9 +376,34 @@ export class GameEngine {
     this.waveIndex = index;
     this.waveSpawned = true;
     this.waveCleared = false;
+    this.currentBatchIndex = 0;
+    this.batchSpawned = false;
+
+    // 刷第一批
+    this.spawnBatch(wave, 0);
+
+    if (wave.crates) {
+      for (const cDef of wave.crates) {
+        const crate = new CrateEntity(cDef.kind, cDef.worldX, cDef.worldY);
+        this.crates.push(crate);
+        this.entityLayer.addChild(crate.container);
+      }
+    }
+
+    if (wave.isBossWave) {
+      useGameUIStore.getState().pushCallout('WARNING · 强敌来袭', '#E65353');
+    }
+  }
+
+  private spawnBatch(wave: StageWaveDef, batchIndex: number): void {
+    const batch = wave.batches[batchIndex];
+    if (!batch) return;
+
+    this.currentBatchIndex = batchIndex;
+    this.batchSpawned = true;
 
     const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
-    for (const def of wave.enemies) {
+    for (const def of batch.enemies) {
       const enemy = new EnemyEntity(
         this.enemyIdCounter++,
         def.type,
@@ -388,16 +416,8 @@ export class GameEngine {
       this.entityLayer.addChild(enemy.container);
     }
 
-    if (wave.crates) {
-      for (const cDef of wave.crates) {
-        const crate = new CrateEntity(cDef.kind, cDef.worldX, cDef.worldY);
-        this.crates.push(crate);
-        this.entityLayer.addChild(crate.container);
-      }
-    }
-
-    if (wave.isBossWave) {
-      useGameUIStore.getState().pushCallout('WARNING · 强敌来袭', '#E65353');
+    if (batch.isElite) {
+      useGameUIStore.getState().pushCallout('精英敌人出现！', '#F2D18B');
     }
   }
 
@@ -1838,19 +1858,30 @@ export class GameEngine {
     if (this.battleFinished || !this.player) return;
 
     const aliveEnemies = this.enemies.filter((e) => e.isAlive()).length;
+    const currentWave = this.stage.waves[this.waveIndex];
 
-    if (this.waveSpawned && !this.waveCleared && aliveEnemies === 0) {
-      this.waveCleared = true;
-      AudioManager.playSfx('wave_clear');
-
-      if (this.waveIndex >= this.stage.waves.length - 1) {
-        this.battleFinished = true;
-        this.syncHudToStore(true);
-        useGameUIStore.getState().setModal('VICTORY');
+    // 当前批次打完了，刷下一批
+    if (this.waveSpawned && this.batchSpawned && aliveEnemies === 0 && currentWave) {
+      const nextBatchIndex = this.currentBatchIndex + 1;
+      if (nextBatchIndex < currentWave.batches.length) {
+        // 刷下一批
+        this.spawnBatch(currentWave, nextBatchIndex);
         return;
+      } else {
+        // 所有批次打完，wave 完成
+        this.waveCleared = true;
+        AudioManager.playSfx('wave_clear');
+
+        if (this.waveIndex >= this.stage.waves.length - 1) {
+          this.battleFinished = true;
+          this.syncHudToStore(true);
+          useGameUIStore.getState().setModal('VICTORY');
+          return;
+        }
       }
     }
 
+    // 进入下一 wave
     if (this.waveCleared && this.waveIndex < this.stage.waves.length - 1) {
       const nextWave = this.stage.waves[this.waveIndex + 1];
       if (this.player.worldX >= nextWave.triggerX) {

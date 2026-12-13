@@ -134,12 +134,19 @@ export interface StageCrateDef {
   worldY: number;
 }
 
+// 批次定义：一个 wave 内的连续刷怪组
+export interface StageBatchDef {
+  id: number;
+  enemies: StageWaveEnemyDef[];
+  isElite?: boolean; // 精英单独算一批
+}
+
 export interface StageWaveDef {
   id: number;
   lockMinX: number;
   lockMaxX: number;
   triggerX: number;
-  enemies: StageWaveEnemyDef[];
+  batches: StageBatchDef[]; // 改为批次数组
   crates?: StageCrateDef[];
   isBossWave?: boolean;
 }

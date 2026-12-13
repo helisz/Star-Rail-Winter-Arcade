@@ -268,54 +268,86 @@ export const STAGES: StageConfig[] = [
     description: '击退永冬灾影与霜晶造物，打破补给木箱回血，在第三屏击破精英·巨型霜晶造物的寒冰吐息蓄力。',
     rewards: '首通 160 星琼 + 2,000 信用点 · 解锁 Lv.8',
     waves: [
-      // 第1批：3只
+      // Wave 1: 4批
       {
         id: 1,
         lockMinX: 0,
         lockMaxX: 640,
         triggerX: 120,
-        enemies: [
-          { type: 'everwinter_shade', xOffset: 430, worldY: 265 },
-          { type: 'everwinter_shade', xOffset: 510, worldY: 315 },
-          { type: 'everwinter_shade', xOffset: 560, worldY: 285 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'everwinter_shade', xOffset: 430, worldY: 265 },
+            { type: 'everwinter_shade', xOffset: 510, worldY: 315 },
+            { type: 'everwinter_shade', xOffset: 560, worldY: 285 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'everwinter_shade', xOffset: 480, worldY: 340 },
+            { type: 'everwinter_shade', xOffset: 450, worldY: 260 },
+            { type: 'everwinter_shade', xOffset: 520, worldY: 300 },
+            { type: 'everwinter_shade', xOffset: 580, worldY: 280 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'frostspawn', xOffset: 460, worldY: 270 },
+            { type: 'frostspawn', xOffset: 530, worldY: 320 },
+            { type: 'everwinter_shade', xOffset: 490, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'everwinter_shade', xOffset: 440, worldY: 265 },
+            { type: 'frostspawn', xOffset: 500, worldY: 310 },
+            { type: 'frostspawn', xOffset: 550, worldY: 280 },
+            { type: 'everwinter_shade', xOffset: 580, worldY: 330 },
+          ]},
         ],
       },
-      // 第2批：4只
+      // Wave 2: 5批
       {
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
         triggerX: 780,
         crates: [{ kind: 'med_crate', worldX: 880, worldY: 256 }],
-        enemies: [
-          { type: 'everwinter_shade', xOffset: 1020, worldY: 258 },
-          { type: 'everwinter_shade', xOffset: 1090, worldY: 328 },
-          { type: 'frostspawn', xOffset: 1180, worldY: 270 },
-          { type: 'frostspawn', xOffset: 1210, worldY: 318 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'everwinter_shade', xOffset: 1020, worldY: 258 },
+            { type: 'everwinter_shade', xOffset: 1090, worldY: 328 },
+            { type: 'frostspawn', xOffset: 1180, worldY: 270 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'frostspawn', xOffset: 1050, worldY: 290 },
+            { type: 'frostspawn', xOffset: 1120, worldY: 310 },
+            { type: 'everwinter_shade', xOffset: 1150, worldY: 260 },
+            { type: 'everwinter_shade', xOffset: 1200, worldY: 330 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'everwinter_shade', xOffset: 1080, worldY: 275 },
+            { type: 'frostspawn', xOffset: 1130, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1170, worldY: 315 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'frostspawn', xOffset: 1100, worldY: 265 },
+            { type: 'everwinter_shade', xOffset: 1140, worldY: 285 },
+            { type: 'everwinter_shade', xOffset: 1180, worldY: 305 },
+            { type: 'frostspawn', xOffset: 1220, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'everwinter_shade', xOffset: 1160, worldY: 270 },
+            { type: 'frostspawn', xOffset: 1190, worldY: 290 },
+            { type: 'frostspawn', xOffset: 1210, worldY: 310 },
+            { type: 'everwinter_shade', xOffset: 1230, worldY: 330 },
+          ]},
         ],
       },
-      // 第3批：4只
+      // Wave 3: Boss（精英单独1批）
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 1600,
-        triggerX: 1420,
-        enemies: [
-          { type: 'everwinter_shade', xOffset: 1520, worldY: 262 },
-          { type: 'frostspawn', xOffset: 1560, worldY: 325 },
-          { type: 'frostspawn', xOffset: 1600, worldY: 280 },
-          { type: 'everwinter_shade', xOffset: 1580, worldY: 300 },
-        ],
-      },
-      // 第4批：精英单独1批
-      {
-        id: 4,
-        lockMinX: 1560,
         lockMaxX: 1920,
-        triggerX: 1680,
+        triggerX: 1420,
         isBossWave: true,
-        enemies: [
-          { type: 'elite_frostspawn', xOffset: 1800, worldY: 292 },
+        batches: [
+          { id: 1, isElite: true, enemies: [
+            { type: 'elite_frostspawn', xOffset: 1760, worldY: 292 },
+          ]},
         ],
       },
     ],
@@ -331,30 +363,74 @@ export const STAGES: StageConfig[] = [
     description: '银鬃近卫正面持盾格挡（需绕背或用战技破防），齿狼高速扑咬，关底迎战吹哨召唤援军的银鬃尉官。',
     rewards: '首通 240 星琼 + 4,000 信用点 · 解锁 Lv.12',
     waves: [
+      // Wave 1: 4批
       {
         id: 1,
         lockMinX: 0,
         lockMaxX: 640,
         triggerX: 120,
-        enemies: [
-          { type: 'silvermane_guard', xOffset: 430, worldY: 268 },
-          { type: 'silvermane_guard', xOffset: 510, worldY: 318 },
-          { type: 'silvermane_guard', xOffset: 570, worldY: 290 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'silvermane_guard', xOffset: 430, worldY: 268 },
+            { type: 'silvermane_guard', xOffset: 510, worldY: 318 },
+            { type: 'silvermane_guard', xOffset: 570, worldY: 290 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'silvermane_guard', xOffset: 460, worldY: 280 },
+            { type: 'silvermane_guard', xOffset: 520, worldY: 300 },
+            { type: 'automaton_hound', xOffset: 550, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'automaton_hound', xOffset: 480, worldY: 270 },
+            { type: 'silvermane_guard', xOffset: 530, worldY: 310 },
+            { type: 'silvermane_guard', xOffset: 580, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'silvermane_guard', xOffset: 450, worldY: 265 },
+            { type: 'automaton_hound', xOffset: 500, worldY: 285 },
+            { type: 'automaton_hound', xOffset: 540, worldY: 305 },
+            { type: 'silvermane_guard', xOffset: 590, worldY: 325 },
+          ]},
         ],
       },
+      // Wave 2: 5批
       {
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
         triggerX: 780,
         crates: [{ kind: 'med_crate', worldX: 900, worldY: 332 }],
-        enemies: [
-          { type: 'automaton_hound', xOffset: 1020, worldY: 260 },
-          { type: 'automaton_hound', xOffset: 1090, worldY: 325 },
-          { type: 'automaton_hound', xOffset: 1150, worldY: 290 },
-          { type: 'frostspawn', xOffset: 1210, worldY: 272 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_hound', xOffset: 1020, worldY: 260 },
+            { type: 'automaton_hound', xOffset: 1090, worldY: 325 },
+            { type: 'automaton_hound', xOffset: 1150, worldY: 290 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'frostspawn', xOffset: 1050, worldY: 272 },
+            { type: 'silvermane_guard', xOffset: 1100, worldY: 300 },
+            { type: 'automaton_hound', xOffset: 1140, worldY: 280 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'silvermane_guard', xOffset: 1080, worldY: 265 },
+            { type: 'frostspawn', xOffset: 1120, worldY: 285 },
+            { type: 'automaton_hound', xOffset: 1160, worldY: 305 },
+            { type: 'silvermane_guard', xOffset: 1200, worldY: 325 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_hound', xOffset: 1060, worldY: 270 },
+            { type: 'silvermane_guard', xOffset: 1110, worldY: 290 },
+            { type: 'frostspawn', xOffset: 1150, worldY: 310 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'silvermane_guard', xOffset: 1130, worldY: 275 },
+            { type: 'automaton_hound', xOffset: 1170, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1210, worldY: 315 },
+            { type: 'silvermane_guard', xOffset: 1240, worldY: 330 },
+          ]},
         ],
       },
+      // Wave 3: 5批
       {
         id: 3,
         lockMinX: 1240,
@@ -364,20 +440,46 @@ export const STAGES: StageConfig[] = [
           { kind: 'med_crate', worldX: 1520, worldY: 262 },
           { kind: 'energy_canister', worldX: 1580, worldY: 322 },
         ],
-        enemies: [
-          { type: 'silvermane_guard', xOffset: 1700, worldY: 274 },
-          { type: 'automaton_hound', xOffset: 1760, worldY: 312 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'silvermane_guard', xOffset: 1700, worldY: 274 },
+            { type: 'automaton_hound', xOffset: 1760, worldY: 312 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_hound', xOffset: 1720, worldY: 280 },
+            { type: 'silvermane_guard', xOffset: 1750, worldY: 300 },
+            { type: 'frostspawn', xOffset: 1780, worldY: 320 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'frostspawn', xOffset: 1680, worldY: 265 },
+            { type: 'silvermane_guard', xOffset: 1730, worldY: 285 },
+            { type: 'automaton_hound', xOffset: 1770, worldY: 305 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'silvermane_guard', xOffset: 1710, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 1740, worldY: 290 },
+            { type: 'frostspawn', xOffset: 1790, worldY: 310 },
+            { type: 'silvermane_guard', xOffset: 1820, worldY: 330 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_hound', xOffset: 1760, worldY: 275 },
+            { type: 'silvermane_guard', xOffset: 1800, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1830, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 4: Boss
       {
         id: 4,
         lockMinX: 1820,
         lockMaxX: 2480,
         triggerX: 1980,
         isBossWave: true,
-        enemies: [
-          { type: 'silvermane_guard', xOffset: 2180, worldY: 262 },
-          { type: 'silvermane_lieutenant', xOffset: 2320, worldY: 294 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'silvermane_guard', xOffset: 2180, worldY: 262 },
+            { type: 'silvermane_lieutenant', xOffset: 2320, worldY: 294 },
+          ]},
         ],
       },
     ],
@@ -393,28 +495,73 @@ export const STAGES: StageConfig[] = [
     description: '迎战空中暴走工蜂与重型霸体灰熊，关底对决史瓦罗：躲避红圈导弹，挣脱或切人打爆辅助机械臂！',
     rewards: '首通 320 星琼 + 8,000 信用点 · 解锁 Lv.16',
     waves: [
+      // Wave 1: 4批
       {
         id: 1,
         lockMinX: 0,
         lockMaxX: 640,
         triggerX: 120,
-        enemies: [
-          { type: 'automaton_beetle', xOffset: 440, worldY: 270 },
-          { type: 'automaton_beetle', xOffset: 520, worldY: 316 },
-          { type: 'automaton_grizzly', xOffset: 560, worldY: 292 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 440, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 520, worldY: 316 },
+            { type: 'automaton_grizzly', xOffset: 560, worldY: 292 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 460, worldY: 280 },
+            { type: 'automaton_hound', xOffset: 510, worldY: 300 },
+            { type: 'automaton_beetle', xOffset: 550, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'automaton_hound', xOffset: 480, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 530, worldY: 310 },
+            { type: 'automaton_grizzly', xOffset: 580, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_beetle', xOffset: 450, worldY: 265 },
+            { type: 'automaton_hound', xOffset: 500, worldY: 285 },
+            { type: 'automaton_beetle', xOffset: 540, worldY: 305 },
+            { type: 'automaton_grizzly', xOffset: 590, worldY: 325 },
+          ]},
         ],
       },
+      // Wave 2: 5批
       {
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
         triggerX: 780,
-        enemies: [
-          { type: 'automaton_hound', xOffset: 1020, worldY: 264 },
-          { type: 'automaton_beetle', xOffset: 1120, worldY: 280 },
-          { type: 'automaton_grizzly', xOffset: 1180, worldY: 318 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_hound', xOffset: 1020, worldY: 264 },
+            { type: 'automaton_beetle', xOffset: 1120, worldY: 280 },
+            { type: 'automaton_grizzly', xOffset: 1180, worldY: 318 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 1050, worldY: 272 },
+            { type: 'automaton_hound', xOffset: 1100, worldY: 300 },
+            { type: 'automaton_beetle', xOffset: 1140, worldY: 280 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'automaton_grizzly', xOffset: 1080, worldY: 265 },
+            { type: 'automaton_beetle', xOffset: 1120, worldY: 285 },
+            { type: 'automaton_hound', xOffset: 1160, worldY: 305 },
+            { type: 'automaton_beetle', xOffset: 1200, worldY: 325 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_hound', xOffset: 1060, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 1110, worldY: 290 },
+            { type: 'automaton_grizzly', xOffset: 1150, worldY: 310 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_beetle', xOffset: 1130, worldY: 275 },
+            { type: 'automaton_hound', xOffset: 1170, worldY: 295 },
+            { type: 'automaton_beetle', xOffset: 1210, worldY: 315 },
+            { type: 'automaton_grizzly', xOffset: 1240, worldY: 330 },
+          ]},
         ],
       },
+      // Wave 3: 5批
       {
         id: 3,
         lockMinX: 1240,
@@ -424,19 +571,81 @@ export const STAGES: StageConfig[] = [
           { kind: 'med_crate', worldX: 1500, worldY: 266 },
           { kind: 'energy_canister', worldX: 1560, worldY: 324 },
         ],
-        enemies: [
-          { type: 'automaton_beetle', xOffset: 1720, worldY: 290 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 1720, worldY: 290 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_hound', xOffset: 1700, worldY: 280 },
+            { type: 'automaton_beetle', xOffset: 1750, worldY: 300 },
+            { type: 'automaton_beetle', xOffset: 1780, worldY: 320 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'automaton_grizzly', xOffset: 1680, worldY: 265 },
+            { type: 'automaton_beetle', xOffset: 1730, worldY: 285 },
+            { type: 'automaton_hound', xOffset: 1770, worldY: 305 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_beetle', xOffset: 1710, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 1740, worldY: 290 },
+            { type: 'automaton_grizzly', xOffset: 1790, worldY: 310 },
+            { type: 'automaton_beetle', xOffset: 1820, worldY: 330 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_hound', xOffset: 1760, worldY: 275 },
+            { type: 'automaton_beetle', xOffset: 1800, worldY: 295 },
+            { type: 'automaton_beetle', xOffset: 1830, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 4: 5批
       {
         id: 4,
         lockMinX: 1820,
-        lockMaxX: 2480,
+        lockMaxX: 2200,
         triggerX: 1980,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 2000, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 2050, worldY: 290 },
+            { type: 'automaton_grizzly', xOffset: 2100, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_hound', xOffset: 2020, worldY: 265 },
+            { type: 'automaton_beetle', xOffset: 2060, worldY: 285 },
+            { type: 'automaton_beetle', xOffset: 2120, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'automaton_grizzly', xOffset: 2040, worldY: 275 },
+            { type: 'automaton_beetle', xOffset: 2080, worldY: 295 },
+            { type: 'automaton_hound', xOffset: 2140, worldY: 315 },
+            { type: 'automaton_beetle', xOffset: 2180, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_beetle', xOffset: 2010, worldY: 260 },
+            { type: 'automaton_hound', xOffset: 2070, worldY: 280 },
+            { type: 'automaton_grizzly', xOffset: 2110, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_hound', xOffset: 2030, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 2090, worldY: 290 },
+            { type: 'automaton_beetle', xOffset: 2130, worldY: 310 },
+            { type: 'automaton_grizzly', xOffset: 2170, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 5: Boss
+      {
+        id: 5,
+        lockMinX: 2160,
+        lockMaxX: 2480,
+        triggerX: 2280,
         isBossWave: true,
-        enemies: [
-          { type: 'automaton_beetle', xOffset: 2180, worldY: 258 },
-          { type: 'boss_svarog', xOffset: 2330, worldY: 294 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 2280, worldY: 258 },
+            { type: 'boss_svarog', xOffset: 2380, worldY: 294 },
+          ]},
         ],
       },
     ],
@@ -452,17 +661,37 @@ export const STAGES: StageConfig[] = [
     description: '最终决战可可利亚：一阶段优先击碎「无尽寒冬冰柱」破除减伤，二阶段全力削韧打断全屏必杀「创世绝响」！',
     rewards: '首通 600 星琼 + 15,000 信用点 · 解锁 Lv.20',
     waves: [
+      // Wave 1: 4批
       {
         id: 1,
         lockMinX: 0,
         lockMaxX: 640,
         triggerX: 120,
-        enemies: [
-          { type: 'automaton_hound', xOffset: 430, worldY: 266 },
-          { type: 'frostspawn', xOffset: 510, worldY: 320 },
-          { type: 'automaton_grizzly', xOffset: 560, worldY: 292 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_hound', xOffset: 430, worldY: 266 },
+            { type: 'frostspawn', xOffset: 510, worldY: 320 },
+            { type: 'automaton_grizzly', xOffset: 560, worldY: 292 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'frostspawn', xOffset: 460, worldY: 280 },
+            { type: 'automaton_hound', xOffset: 510, worldY: 300 },
+            { type: 'frostspawn', xOffset: 550, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'automaton_grizzly', xOffset: 480, worldY: 270 },
+            { type: 'frostspawn', xOffset: 530, worldY: 310 },
+            { type: 'automaton_hound', xOffset: 580, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'frostspawn', xOffset: 450, worldY: 265 },
+            { type: 'automaton_hound', xOffset: 500, worldY: 285 },
+            { type: 'frostspawn', xOffset: 540, worldY: 305 },
+            { type: 'automaton_grizzly', xOffset: 590, worldY: 325 },
+          ]},
         ],
       },
+      // Wave 2: 5批
       {
         id: 2,
         lockMinX: 600,
@@ -472,18 +701,154 @@ export const STAGES: StageConfig[] = [
           { kind: 'med_crate', worldX: 880, worldY: 262 },
           { kind: 'energy_canister', worldX: 940, worldY: 324 },
         ],
-        enemies: [
-          { type: 'silvermane_guard', xOffset: 1080, worldY: 274 },
-          { type: 'automaton_beetle', xOffset: 1150, worldY: 312 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'silvermane_guard', xOffset: 1080, worldY: 274 },
+            { type: 'automaton_beetle', xOffset: 1150, worldY: 312 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 1050, worldY: 280 },
+            { type: 'silvermane_guard', xOffset: 1100, worldY: 300 },
+            { type: 'frostspawn', xOffset: 1140, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'frostspawn', xOffset: 1080, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 1120, worldY: 310 },
+            { type: 'silvermane_guard', xOffset: 1160, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'silvermane_guard', xOffset: 1060, worldY: 265 },
+            { type: 'frostspawn', xOffset: 1110, worldY: 285 },
+            { type: 'automaton_beetle', xOffset: 1150, worldY: 305 },
+            { type: 'frostspawn', xOffset: 1200, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_beetle', xOffset: 1130, worldY: 275 },
+            { type: 'silvermane_guard', xOffset: 1170, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1210, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 3: 5批
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 1920,
+        lockMaxX: 1600,
         triggerX: 1420,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'frostspawn', xOffset: 1500, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 1550, worldY: 290 },
+            { type: 'silvermane_guard', xOffset: 1600, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_hound', xOffset: 1520, worldY: 265 },
+            { type: 'frostspawn', xOffset: 1560, worldY: 285 },
+            { type: 'automaton_beetle', xOffset: 1620, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'silvermane_guard', xOffset: 1540, worldY: 275 },
+            { type: 'automaton_hound', xOffset: 1580, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1640, worldY: 315 },
+            { type: 'automaton_beetle', xOffset: 1680, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'frostspawn', xOffset: 1510, worldY: 260 },
+            { type: 'silvermane_guard', xOffset: 1570, worldY: 280 },
+            { type: 'automaton_hound', xOffset: 1610, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_beetle', xOffset: 1530, worldY: 270 },
+            { type: 'frostspawn', xOffset: 1590, worldY: 290 },
+            { type: 'silvermane_guard', xOffset: 1630, worldY: 310 },
+            { type: 'automaton_hound', xOffset: 1670, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 4: 5批
+      {
+        id: 4,
+        lockMinX: 1560,
+        lockMaxX: 1920,
+        triggerX: 1680,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'frostspawn', xOffset: 1750, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 1800, worldY: 290 },
+            { type: 'silvermane_guard', xOffset: 1850, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 1770, worldY: 265 },
+            { type: 'frostspawn', xOffset: 1810, worldY: 285 },
+            { type: 'automaton_hound', xOffset: 1870, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'silvermane_guard', xOffset: 1790, worldY: 275 },
+            { type: 'automaton_beetle', xOffset: 1830, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1890, worldY: 315 },
+            { type: 'automaton_hound', xOffset: 1930, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_hound', xOffset: 1760, worldY: 260 },
+            { type: 'silvermane_guard', xOffset: 1820, worldY: 280 },
+            { type: 'frostspawn', xOffset: 1860, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'frostspawn', xOffset: 1780, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 1840, worldY: 290 },
+            { type: 'silvermane_guard', xOffset: 1880, worldY: 310 },
+            { type: 'automaton_hound', xOffset: 1920, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 5: 5批
+      {
+        id: 5,
+        lockMinX: 1880,
+        lockMaxX: 2240,
+        triggerX: 1980,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'frostspawn', xOffset: 2050, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 2100, worldY: 290 },
+            { type: 'silvermane_guard', xOffset: 2150, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 2070, worldY: 265 },
+            { type: 'frostspawn', xOffset: 2110, worldY: 285 },
+            { type: 'automaton_hound', xOffset: 2170, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'silvermane_guard', xOffset: 2090, worldY: 275 },
+            { type: 'automaton_beetle', xOffset: 2130, worldY: 295 },
+            { type: 'frostspawn', xOffset: 2190, worldY: 315 },
+            { type: 'automaton_hound', xOffset: 2230, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_hound', xOffset: 2060, worldY: 260 },
+            { type: 'silvermane_guard', xOffset: 2120, worldY: 280 },
+            { type: 'frostspawn', xOffset: 2160, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'frostspawn', xOffset: 2080, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 2140, worldY: 290 },
+            { type: 'silvermane_guard', xOffset: 2180, worldY: 310 },
+            { type: 'automaton_hound', xOffset: 2220, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 6: Boss
+      {
+        id: 6,
+        lockMinX: 2200,
+        lockMaxX: 2560,
+        triggerX: 2320,
         isBossWave: true,
-        enemies: [{ type: 'boss_cocolia', xOffset: 1750, worldY: 292 }],
+        batches: [
+          { id: 1, enemies: [
+            { type: 'boss_cocolia', xOffset: 2400, worldY: 292 },
+          ]},
+        ],
       },
     ],
   },
@@ -498,17 +863,42 @@ export const STAGES: StageConfig[] = [
     description: '星核完全觉醒的可可利亚：三阶段形态变化，冰柱召唤频率提升，创世绝响伤害翻倍！',
     rewards: '首通 1000 星琼 + 30,000 信用点 · 解锁 Lv.25',
     waves: [
+      // Wave 1: 5批
       {
         id: 1,
         lockMinX: 0,
         lockMaxX: 640,
         triggerX: 120,
-        enemies: [
-          { type: 'frostspawn', xOffset: 430, worldY: 265 },
-          { type: 'frostspawn', xOffset: 510, worldY: 315 },
-          { type: 'elite_frostspawn', xOffset: 560, worldY: 285 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'frostspawn', xOffset: 430, worldY: 265 },
+            { type: 'frostspawn', xOffset: 510, worldY: 315 },
+            { type: 'elite_frostspawn', xOffset: 560, worldY: 285 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'frostspawn', xOffset: 460, worldY: 280 },
+            { type: 'elite_frostspawn', xOffset: 510, worldY: 300 },
+            { type: 'frostspawn', xOffset: 550, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'elite_frostspawn', xOffset: 480, worldY: 270 },
+            { type: 'frostspawn', xOffset: 530, worldY: 310 },
+            { type: 'frostspawn', xOffset: 580, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'frostspawn', xOffset: 450, worldY: 265 },
+            { type: 'elite_frostspawn', xOffset: 500, worldY: 285 },
+            { type: 'frostspawn', xOffset: 540, worldY: 305 },
+            { type: 'frostspawn', xOffset: 590, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'elite_frostspawn', xOffset: 470, worldY: 275 },
+            { type: 'frostspawn', xOffset: 520, worldY: 295 },
+            { type: 'frostspawn', xOffset: 570, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 2: 5批
       {
         id: 2,
         lockMinX: 600,
@@ -518,19 +908,155 @@ export const STAGES: StageConfig[] = [
           { kind: 'med_crate', worldX: 880, worldY: 262 },
           { kind: 'energy_canister', worldX: 940, worldY: 324 },
         ],
-        enemies: [
-          { type: 'silvermane_guard', xOffset: 1080, worldY: 274 },
-          { type: 'automaton_beetle', xOffset: 1150, worldY: 312 },
-          { type: 'elite_frostspawn', xOffset: 1210, worldY: 280 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'silvermane_guard', xOffset: 1080, worldY: 274 },
+            { type: 'automaton_beetle', xOffset: 1150, worldY: 312 },
+            { type: 'elite_frostspawn', xOffset: 1210, worldY: 280 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 1050, worldY: 280 },
+            { type: 'silvermane_guard', xOffset: 1100, worldY: 300 },
+            { type: 'elite_frostspawn', xOffset: 1140, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'elite_frostspawn', xOffset: 1080, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 1120, worldY: 310 },
+            { type: 'silvermane_guard', xOffset: 1160, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'silvermane_guard', xOffset: 1060, worldY: 265 },
+            { type: 'elite_frostspawn', xOffset: 1110, worldY: 285 },
+            { type: 'automaton_beetle', xOffset: 1150, worldY: 305 },
+            { type: 'frostspawn', xOffset: 1200, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_beetle', xOffset: 1130, worldY: 275 },
+            { type: 'silvermane_guard', xOffset: 1170, worldY: 295 },
+            { type: 'elite_frostspawn', xOffset: 1210, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 3: 5批
       {
         id: 3,
         lockMinX: 1240,
-        lockMaxX: 2240,
+        lockMaxX: 1600,
         triggerX: 1420,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'frostspawn', xOffset: 1500, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 1550, worldY: 290 },
+            { type: 'elite_frostspawn', xOffset: 1600, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_hound', xOffset: 1520, worldY: 265 },
+            { type: 'frostspawn', xOffset: 1560, worldY: 285 },
+            { type: 'elite_frostspawn', xOffset: 1620, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'elite_frostspawn', xOffset: 1540, worldY: 275 },
+            { type: 'automaton_hound', xOffset: 1580, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1640, worldY: 315 },
+            { type: 'automaton_beetle', xOffset: 1680, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'frostspawn', xOffset: 1510, worldY: 260 },
+            { type: 'elite_frostspawn', xOffset: 1570, worldY: 280 },
+            { type: 'automaton_hound', xOffset: 1610, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_beetle', xOffset: 1530, worldY: 270 },
+            { type: 'frostspawn', xOffset: 1590, worldY: 290 },
+            { type: 'elite_frostspawn', xOffset: 1630, worldY: 310 },
+            { type: 'automaton_hound', xOffset: 1670, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 4: 5批
+      {
+        id: 4,
+        lockMinX: 1560,
+        lockMaxX: 1920,
+        triggerX: 1680,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'frostspawn', xOffset: 1750, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 1800, worldY: 290 },
+            { type: 'elite_frostspawn', xOffset: 1850, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 1770, worldY: 265 },
+            { type: 'frostspawn', xOffset: 1810, worldY: 285 },
+            { type: 'elite_frostspawn', xOffset: 1870, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'elite_frostspawn', xOffset: 1790, worldY: 275 },
+            { type: 'automaton_beetle', xOffset: 1830, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1890, worldY: 315 },
+            { type: 'automaton_hound', xOffset: 1930, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_hound', xOffset: 1760, worldY: 260 },
+            { type: 'elite_frostspawn', xOffset: 1820, worldY: 280 },
+            { type: 'frostspawn', xOffset: 1860, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'frostspawn', xOffset: 1780, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 1840, worldY: 290 },
+            { type: 'elite_frostspawn', xOffset: 1880, worldY: 310 },
+            { type: 'automaton_hound', xOffset: 1920, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 5: 5批
+      {
+        id: 5,
+        lockMinX: 1880,
+        lockMaxX: 2240,
+        triggerX: 1980,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'frostspawn', xOffset: 2050, worldY: 270 },
+            { type: 'automaton_hound', xOffset: 2100, worldY: 290 },
+            { type: 'elite_frostspawn', xOffset: 2150, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 2070, worldY: 265 },
+            { type: 'frostspawn', xOffset: 2110, worldY: 285 },
+            { type: 'elite_frostspawn', xOffset: 2170, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'elite_frostspawn', xOffset: 2090, worldY: 275 },
+            { type: 'automaton_beetle', xOffset: 2130, worldY: 295 },
+            { type: 'frostspawn', xOffset: 2190, worldY: 315 },
+            { type: 'automaton_hound', xOffset: 2230, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_hound', xOffset: 2060, worldY: 260 },
+            { type: 'elite_frostspawn', xOffset: 2120, worldY: 280 },
+            { type: 'frostspawn', xOffset: 2160, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'frostspawn', xOffset: 2080, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 2140, worldY: 290 },
+            { type: 'elite_frostspawn', xOffset: 2180, worldY: 310 },
+            { type: 'automaton_hound', xOffset: 2220, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 6: Boss
+      {
+        id: 6,
+        lockMinX: 2200,
+        lockMaxX: 2560,
+        triggerX: 2320,
         isBossWave: true,
-        enemies: [{ type: 'boss_cocolia', xOffset: 1950, worldY: 292 }],
+        batches: [
+          { id: 1, enemies: [
+            { type: 'boss_cocolia', xOffset: 2400, worldY: 292 },
+          ]},
+        ],
       },
     ],
   },
@@ -545,30 +1071,73 @@ export const STAGES: StageConfig[] = [
     description: '深入永冬岭：滑冰地面惯性增强，小心冰冻陷阱与自爆机器人，关底可可利亚再次登场！',
     rewards: '首通 800 星琼 + 20,000 信用点 · 解锁 Lv.25',
     waves: [
+      // Wave 1: 4批
       {
         id: 1,
         lockMinX: 0,
         lockMaxX: 640,
         triggerX: 120,
-        enemies: [
-          { type: 'frostspawn', xOffset: 430, worldY: 265 },
-          { type: 'frostspawn', xOffset: 510, worldY: 315 },
-          { type: 'exploder_bot', xOffset: 560, worldY: 285 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'frostspawn', xOffset: 430, worldY: 265 },
+            { type: 'frostspawn', xOffset: 510, worldY: 315 },
+            { type: 'exploder_bot', xOffset: 560, worldY: 285 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'frostspawn', xOffset: 460, worldY: 280 },
+            { type: 'exploder_bot', xOffset: 510, worldY: 300 },
+            { type: 'frostspawn', xOffset: 550, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'exploder_bot', xOffset: 480, worldY: 270 },
+            { type: 'frostspawn', xOffset: 530, worldY: 310 },
+            { type: 'frostspawn', xOffset: 580, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'frostspawn', xOffset: 450, worldY: 265 },
+            { type: 'exploder_bot', xOffset: 500, worldY: 285 },
+            { type: 'frostspawn', xOffset: 540, worldY: 305 },
+            { type: 'exploder_bot', xOffset: 590, worldY: 325 },
+          ]},
         ],
       },
+      // Wave 2: 5批
       {
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
         triggerX: 780,
         crates: [{ kind: 'med_crate', worldX: 880, worldY: 256 }],
-        enemies: [
-          { type: 'sniper', xOffset: 1020, worldY: 258 },
-          { type: 'exploder_bot', xOffset: 1090, worldY: 328 },
-          { type: 'frostspawn', xOffset: 1180, worldY: 270 },
-          { type: 'healer', xOffset: 1210, worldY: 318 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'sniper', xOffset: 1020, worldY: 258 },
+            { type: 'exploder_bot', xOffset: 1090, worldY: 328 },
+            { type: 'frostspawn', xOffset: 1180, worldY: 270 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'exploder_bot', xOffset: 1050, worldY: 280 },
+            { type: 'sniper', xOffset: 1100, worldY: 300 },
+            { type: 'frostspawn', xOffset: 1140, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'frostspawn', xOffset: 1080, worldY: 270 },
+            { type: 'exploder_bot', xOffset: 1120, worldY: 310 },
+            { type: 'sniper', xOffset: 1160, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'sniper', xOffset: 1060, worldY: 265 },
+            { type: 'frostspawn', xOffset: 1110, worldY: 285 },
+            { type: 'exploder_bot', xOffset: 1150, worldY: 305 },
+            { type: 'frostspawn', xOffset: 1200, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'exploder_bot', xOffset: 1130, worldY: 275 },
+            { type: 'sniper', xOffset: 1170, worldY: 295 },
+            { type: 'frostspawn', xOffset: 1210, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 3: 5批
       {
         id: 3,
         lockMinX: 1240,
@@ -578,20 +1147,82 @@ export const STAGES: StageConfig[] = [
           { kind: 'med_crate', worldX: 1520, worldY: 262 },
           { kind: 'energy_canister', worldX: 1580, worldY: 322 },
         ],
-        enemies: [
-          { type: 'shield_guardian', xOffset: 1700, worldY: 274 },
-          { type: 'sniper', xOffset: 1760, worldY: 312 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'shield_guardian', xOffset: 1700, worldY: 274 },
+            { type: 'sniper', xOffset: 1760, worldY: 312 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'sniper', xOffset: 1720, worldY: 280 },
+            { type: 'shield_guardian', xOffset: 1750, worldY: 300 },
+            { type: 'exploder_bot', xOffset: 1780, worldY: 320 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'exploder_bot', xOffset: 1680, worldY: 265 },
+            { type: 'sniper', xOffset: 1730, worldY: 285 },
+            { type: 'shield_guardian', xOffset: 1770, worldY: 305 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'shield_guardian', xOffset: 1710, worldY: 270 },
+            { type: 'exploder_bot', xOffset: 1740, worldY: 290 },
+            { type: 'sniper', xOffset: 1790, worldY: 310 },
+            { type: 'frostspawn', xOffset: 1820, worldY: 330 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'sniper', xOffset: 1760, worldY: 275 },
+            { type: 'shield_guardian', xOffset: 1800, worldY: 295 },
+            { type: 'exploder_bot', xOffset: 1830, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 4: 5批
       {
         id: 4,
         lockMinX: 1820,
         lockMaxX: 2240,
         triggerX: 1980,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'healer', xOffset: 2050, worldY: 262 },
+            { type: 'shield_guardian', xOffset: 2100, worldY: 290 },
+            { type: 'sniper', xOffset: 2150, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'sniper', xOffset: 2070, worldY: 265 },
+            { type: 'healer', xOffset: 2110, worldY: 285 },
+            { type: 'exploder_bot', xOffset: 2170, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'exploder_bot', xOffset: 2090, worldY: 275 },
+            { type: 'sniper', xOffset: 2130, worldY: 295 },
+            { type: 'healer', xOffset: 2190, worldY: 315 },
+            { type: 'shield_guardian', xOffset: 2230, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'shield_guardian', xOffset: 2060, worldY: 260 },
+            { type: 'exploder_bot', xOffset: 2120, worldY: 280 },
+            { type: 'sniper', xOffset: 2160, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'sniper', xOffset: 2080, worldY: 270 },
+            { type: 'healer', xOffset: 2140, worldY: 290 },
+            { type: 'exploder_bot', xOffset: 2180, worldY: 310 },
+            { type: 'shield_guardian', xOffset: 2220, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 5: Boss
+      {
+        id: 5,
+        lockMinX: 2200,
+        lockMaxX: 2560,
+        triggerX: 2320,
         isBossWave: true,
-        enemies: [
-          { type: 'healer', xOffset: 2050, worldY: 262 },
-          { type: 'boss_cocolia', xOffset: 2150, worldY: 294 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'healer', xOffset: 2280, worldY: 262 },
+            { type: 'boss_cocolia', xOffset: 2380, worldY: 294 },
+          ]},
         ],
       },
     ],
@@ -607,28 +1238,78 @@ export const STAGES: StageConfig[] = [
     description: '突破机械聚落：移动平台与激光栅栏交错，自爆机器人成群出现，史瓦罗进入狂暴模式！',
     rewards: '首通 1000 星琼 + 25,000 信用点 · 解锁 Lv.30',
     waves: [
+      // Wave 1: 5批
       {
         id: 1,
         lockMinX: 0,
         lockMaxX: 640,
         triggerX: 120,
-        enemies: [
-          { type: 'exploder_bot', xOffset: 430, worldY: 270 },
-          { type: 'exploder_bot', xOffset: 520, worldY: 316 },
-          { type: 'automaton_grizzly', xOffset: 560, worldY: 292 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'exploder_bot', xOffset: 430, worldY: 270 },
+            { type: 'exploder_bot', xOffset: 520, worldY: 316 },
+            { type: 'automaton_grizzly', xOffset: 560, worldY: 292 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'exploder_bot', xOffset: 460, worldY: 280 },
+            { type: 'automaton_grizzly', xOffset: 510, worldY: 300 },
+            { type: 'exploder_bot', xOffset: 550, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'automaton_grizzly', xOffset: 480, worldY: 270 },
+            { type: 'exploder_bot', xOffset: 530, worldY: 310 },
+            { type: 'exploder_bot', xOffset: 580, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'exploder_bot', xOffset: 450, worldY: 265 },
+            { type: 'automaton_grizzly', xOffset: 500, worldY: 285 },
+            { type: 'exploder_bot', xOffset: 540, worldY: 305 },
+            { type: 'exploder_bot', xOffset: 590, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_grizzly', xOffset: 470, worldY: 275 },
+            { type: 'exploder_bot', xOffset: 520, worldY: 295 },
+            { type: 'exploder_bot', xOffset: 570, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 2: 5批
       {
         id: 2,
         lockMinX: 600,
         lockMaxX: 1280,
         triggerX: 780,
-        enemies: [
-          { type: 'shield_guardian', xOffset: 1020, worldY: 264 },
-          { type: 'automaton_beetle', xOffset: 1120, worldY: 280 },
-          { type: 'exploder_bot', xOffset: 1180, worldY: 318 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'shield_guardian', xOffset: 1020, worldY: 264 },
+            { type: 'automaton_beetle', xOffset: 1120, worldY: 280 },
+            { type: 'exploder_bot', xOffset: 1180, worldY: 318 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 1050, worldY: 272 },
+            { type: 'shield_guardian', xOffset: 1100, worldY: 300 },
+            { type: 'exploder_bot', xOffset: 1140, worldY: 280 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'exploder_bot', xOffset: 1080, worldY: 265 },
+            { type: 'automaton_beetle', xOffset: 1120, worldY: 285 },
+            { type: 'shield_guardian', xOffset: 1160, worldY: 305 },
+            { type: 'exploder_bot', xOffset: 1200, worldY: 325 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'shield_guardian', xOffset: 1060, worldY: 270 },
+            { type: 'exploder_bot', xOffset: 1110, worldY: 290 },
+            { type: 'automaton_beetle', xOffset: 1150, worldY: 310 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_beetle', xOffset: 1130, worldY: 275 },
+            { type: 'shield_guardian', xOffset: 1170, worldY: 295 },
+            { type: 'exploder_bot', xOffset: 1210, worldY: 315 },
+            { type: 'exploder_bot', xOffset: 1240, worldY: 330 },
+          ]},
         ],
       },
+      // Wave 3: 5批
       {
         id: 3,
         lockMinX: 1240,
@@ -638,22 +1319,120 @@ export const STAGES: StageConfig[] = [
           { kind: 'med_crate', worldX: 1500, worldY: 266 },
           { kind: 'energy_canister', worldX: 1560, worldY: 324 },
         ],
-        enemies: [
-          { type: 'sniper', xOffset: 1620, worldY: 258 },
-          { type: 'healer', xOffset: 1720, worldY: 290 },
-          { type: 'shield_guardian', xOffset: 1780, worldY: 320 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'sniper', xOffset: 1620, worldY: 258 },
+            { type: 'healer', xOffset: 1720, worldY: 290 },
+            { type: 'shield_guardian', xOffset: 1780, worldY: 320 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'healer', xOffset: 1650, worldY: 280 },
+            { type: 'sniper', xOffset: 1700, worldY: 300 },
+            { type: 'exploder_bot', xOffset: 1740, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'shield_guardian', xOffset: 1680, worldY: 270 },
+            { type: 'healer', xOffset: 1720, worldY: 310 },
+            { type: 'sniper', xOffset: 1760, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'sniper', xOffset: 1660, worldY: 265 },
+            { type: 'shield_guardian', xOffset: 1710, worldY: 285 },
+            { type: 'healer', xOffset: 1750, worldY: 305 },
+            { type: 'exploder_bot', xOffset: 1800, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'exploder_bot', xOffset: 1730, worldY: 275 },
+            { type: 'sniper', xOffset: 1770, worldY: 295 },
+            { type: 'healer', xOffset: 1810, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 4: 5批
       {
         id: 4,
         lockMinX: 1820,
-        lockMaxX: 2560,
+        lockMaxX: 2200,
         triggerX: 1980,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 2000, worldY: 270 },
+            { type: 'exploder_bot', xOffset: 2050, worldY: 290 },
+            { type: 'shield_guardian', xOffset: 2100, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'exploder_bot', xOffset: 2020, worldY: 265 },
+            { type: 'automaton_beetle', xOffset: 2060, worldY: 285 },
+            { type: 'sniper', xOffset: 2120, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'shield_guardian', xOffset: 2040, worldY: 275 },
+            { type: 'exploder_bot', xOffset: 2080, worldY: 295 },
+            { type: 'automaton_beetle', xOffset: 2140, worldY: 315 },
+            { type: 'healer', xOffset: 2180, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_beetle', xOffset: 2010, worldY: 260 },
+            { type: 'shield_guardian', xOffset: 2070, worldY: 280 },
+            { type: 'exploder_bot', xOffset: 2110, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'exploder_bot', xOffset: 2030, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 2090, worldY: 290 },
+            { type: 'sniper', xOffset: 2130, worldY: 310 },
+            { type: 'shield_guardian', xOffset: 2170, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 5: 5批
+      {
+        id: 5,
+        lockMinX: 2160,
+        lockMaxX: 2560,
+        triggerX: 2280,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'exploder_bot', xOffset: 2300, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 2350, worldY: 290 },
+            { type: 'shield_guardian', xOffset: 2400, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'automaton_beetle', xOffset: 2320, worldY: 265 },
+            { type: 'exploder_bot', xOffset: 2360, worldY: 285 },
+            { type: 'sniper', xOffset: 2420, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'shield_guardian', xOffset: 2340, worldY: 275 },
+            { type: 'automaton_beetle', xOffset: 2380, worldY: 295 },
+            { type: 'exploder_bot', xOffset: 2440, worldY: 315 },
+            { type: 'healer', xOffset: 2480, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'exploder_bot', xOffset: 2310, worldY: 260 },
+            { type: 'shield_guardian', xOffset: 2370, worldY: 280 },
+            { type: 'automaton_beetle', xOffset: 2410, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'automaton_beetle', xOffset: 2330, worldY: 270 },
+            { type: 'exploder_bot', xOffset: 2390, worldY: 290 },
+            { type: 'sniper', xOffset: 2430, worldY: 310 },
+            { type: 'shield_guardian', xOffset: 2470, worldY: 325 },
+          ]},
+        ],
+      },
+      // Wave 6: Boss
+      {
+        id: 6,
+        lockMinX: 2520,
+        lockMaxX: 2880,
+        triggerX: 2640,
         isBossWave: true,
-        enemies: [
-          { type: 'automaton_beetle', xOffset: 2180, worldY: 258 },
-          { type: 'exploder_bot', xOffset: 2250, worldY: 310 },
-          { type: 'boss_svarog', xOffset: 2380, worldY: 294 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 2680, worldY: 258 },
+            { type: 'exploder_bot', xOffset: 2750, worldY: 310 },
+            { type: 'boss_svarog', xOffset: 2820, worldY: 294 },
+          ]},
         ],
       },
     ],
@@ -669,17 +1448,42 @@ export const STAGES: StageConfig[] = [
     description: '最终试炼：低重力环境下连续迎战史瓦罗与可可利亚，注意氧气补给与太空裂缝！',
     rewards: '首通 1500 星琼 + 50,000 信用点 · 解锁 Lv.35',
     waves: [
+      // Wave 1: 5批
       {
         id: 1,
         lockMinX: 0,
         lockMaxX: 640,
         triggerX: 120,
-        enemies: [
-          { type: 'automaton_beetle', xOffset: 430, worldY: 266 },
-          { type: 'frostspawn', xOffset: 510, worldY: 320 },
-          { type: 'exploder_bot', xOffset: 560, worldY: 292 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 430, worldY: 266 },
+            { type: 'frostspawn', xOffset: 510, worldY: 320 },
+            { type: 'exploder_bot', xOffset: 560, worldY: 292 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'frostspawn', xOffset: 460, worldY: 280 },
+            { type: 'automaton_beetle', xOffset: 510, worldY: 300 },
+            { type: 'exploder_bot', xOffset: 550, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'exploder_bot', xOffset: 480, worldY: 270 },
+            { type: 'frostspawn', xOffset: 530, worldY: 310 },
+            { type: 'automaton_beetle', xOffset: 580, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_beetle', xOffset: 450, worldY: 265 },
+            { type: 'exploder_bot', xOffset: 500, worldY: 285 },
+            { type: 'frostspawn', xOffset: 540, worldY: 305 },
+            { type: 'exploder_bot', xOffset: 590, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'frostspawn', xOffset: 470, worldY: 275 },
+            { type: 'automaton_beetle', xOffset: 520, worldY: 295 },
+            { type: 'exploder_bot', xOffset: 570, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 2: 5批
       {
         id: 2,
         lockMinX: 600,
@@ -689,27 +1493,97 @@ export const STAGES: StageConfig[] = [
           { kind: 'med_crate', worldX: 880, worldY: 262 },
           { kind: 'energy_canister', worldX: 940, worldY: 324 },
         ],
-        enemies: [
-          { type: 'sniper', xOffset: 1080, worldY: 274 },
-          { type: 'healer', xOffset: 1150, worldY: 312 },
-          { type: 'shield_guardian', xOffset: 1210, worldY: 280 },
+        batches: [
+          { id: 1, enemies: [
+            { type: 'sniper', xOffset: 1080, worldY: 274 },
+            { type: 'healer', xOffset: 1150, worldY: 312 },
+            { type: 'shield_guardian', xOffset: 1210, worldY: 280 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'healer', xOffset: 1050, worldY: 280 },
+            { type: 'sniper', xOffset: 1100, worldY: 300 },
+            { type: 'shield_guardian', xOffset: 1140, worldY: 260 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'shield_guardian', xOffset: 1080, worldY: 270 },
+            { type: 'healer', xOffset: 1120, worldY: 310 },
+            { type: 'sniper', xOffset: 1160, worldY: 290 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'sniper', xOffset: 1060, worldY: 265 },
+            { type: 'shield_guardian', xOffset: 1110, worldY: 285 },
+            { type: 'healer', xOffset: 1150, worldY: 305 },
+            { type: 'exploder_bot', xOffset: 1200, worldY: 325 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'shield_guardian', xOffset: 1130, worldY: 275 },
+            { type: 'sniper', xOffset: 1170, worldY: 295 },
+            { type: 'healer', xOffset: 1210, worldY: 315 },
+          ]},
         ],
       },
+      // Wave 3: 5批
       {
         id: 3,
         lockMinX: 1240,
         lockMaxX: 1920,
         triggerX: 1420,
-        isBossWave: true,
-        enemies: [{ type: 'boss_svarog', xOffset: 1750, worldY: 292 }],
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 1500, worldY: 270 },
+            { type: 'exploder_bot', xOffset: 1550, worldY: 290 },
+            { type: 'shield_guardian', xOffset: 1600, worldY: 310 },
+          ]},
+          { id: 2, enemies: [
+            { type: 'exploder_bot', xOffset: 1520, worldY: 265 },
+            { type: 'automaton_beetle', xOffset: 1560, worldY: 285 },
+            { type: 'sniper', xOffset: 1620, worldY: 305 },
+          ]},
+          { id: 3, enemies: [
+            { type: 'shield_guardian', xOffset: 1540, worldY: 275 },
+            { type: 'exploder_bot', xOffset: 1580, worldY: 295 },
+            { type: 'automaton_beetle', xOffset: 1640, worldY: 315 },
+            { type: 'healer', xOffset: 1680, worldY: 330 },
+          ]},
+          { id: 4, enemies: [
+            { type: 'automaton_beetle', xOffset: 1510, worldY: 260 },
+            { type: 'shield_guardian', xOffset: 1570, worldY: 280 },
+            { type: 'exploder_bot', xOffset: 1610, worldY: 300 },
+          ]},
+          { id: 5, enemies: [
+            { type: 'exploder_bot', xOffset: 1530, worldY: 270 },
+            { type: 'automaton_beetle', xOffset: 1590, worldY: 290 },
+            { type: 'sniper', xOffset: 1630, worldY: 310 },
+            { type: 'shield_guardian', xOffset: 1670, worldY: 325 },
+          ]},
+        ],
       },
+      // Wave 4: Boss 1（史瓦罗）
       {
         id: 4,
-        lockMinX: 1920,
-        lockMaxX: 2880,
-        triggerX: 2100,
+        lockMinX: 1880,
+        lockMaxX: 2240,
+        triggerX: 1980,
         isBossWave: true,
-        enemies: [{ type: 'boss_cocolia', xOffset: 2650, worldY: 292 }],
+        batches: [
+          { id: 1, enemies: [
+            { type: 'automaton_beetle', xOffset: 2050, worldY: 258 },
+            { type: 'boss_svarog', xOffset: 2150, worldY: 294 },
+          ]},
+        ],
+      },
+      // Wave 5: Boss 2（可可利亚）
+      {
+        id: 5,
+        lockMinX: 2200,
+        lockMaxX: 2880,
+        triggerX: 2320,
+        isBossWave: true,
+        batches: [
+          { id: 1, enemies: [
+            { type: 'boss_cocolia', xOffset: 2650, worldY: 292 },
+          ]},
+        ],
       },
     ],
   },
