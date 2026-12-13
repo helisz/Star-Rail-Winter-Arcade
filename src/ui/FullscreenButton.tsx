@@ -5,7 +5,6 @@ export function FullscreenButton() {
   const [isSupported, setIsSupported] = useState(true);
 
   useEffect(() => {
-    // 检查是否支持全屏 API
     const doc = document as any;
     const supported = !!(
       doc.fullscreenEnabled ||
@@ -15,7 +14,6 @@ export function FullscreenButton() {
     );
     setIsSupported(supported);
 
-    // 监听全屏变化
     const handleFullscreenChange = () => {
       const isFs = !!(
         doc.fullscreenElement ||
@@ -39,40 +37,49 @@ export function FullscreenButton() {
     };
   }, []);
 
-  const enterFullscreen = async () => {
+  const toggleFullscreen = async () => {
     const docEl = document.documentElement as any;
+    const doc = document as any;
 
     try {
-      if (docEl.requestFullscreen) {
-        await docEl.requestFullscreen();
-      } else if (docEl.webkitRequestFullscreen) {
-        await docEl.webkitRequestFullscreen();
-      } else if (docEl.mozRequestFullScreen) {
-        await docEl.mozRequestFullScreen();
-      } else if (docEl.msRequestFullscreen) {
-        await docEl.msRequestFullscreen();
+      if (!isFullscreen) {
+        if (docEl.requestFullscreen) {
+          await docEl.requestFullscreen();
+        } else if (docEl.webkitRequestFullscreen) {
+          await docEl.webkitRequestFullscreen();
+        } else if (docEl.mozRequestFullScreen) {
+          await docEl.mozRequestFullScreen();
+        } else if (docEl.msRequestFullscreen) {
+          await docEl.msRequestFullscreen();
+        }
+      } else {
+        if (doc.exitFullscreen) {
+          await doc.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        } else if (doc.mozCancelFullScreen) {
+          await doc.mozCancelFullScreen();
+        } else if (doc.msExitFullscreen) {
+          await doc.msExitFullscreen();
+        }
       }
     } catch (err) {
-      console.error('[Fullscreen] Failed to enter fullscreen:', err);
+      console.error('[Fullscreen] Failed:', err);
     }
   };
 
-  // 已全屏或不支持全屏时隐藏按钮
-  if (isFullscreen || !isSupported) {
+  if (!isSupported) {
     return null;
   }
 
   return (
     <button
       type="button"
-      onClick={enterFullscreen}
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm cursor-pointer"
+      onClick={toggleFullscreen}
+      className="fixed left-3 bottom-3 z-[9999] w-10 h-10 rounded-full bg-[#2B303A]/90 border border-[#C9A66B]/60 flex items-center justify-center text-[#C9A66B] text-lg shadow-lg active:scale-95 transition-transform"
+      title={isFullscreen ? '退出全屏' : '进入全屏'}
     >
-      <div className="pixel-panel-gold px-8 py-6 text-center animate-pulse">
-        <div className="text-4xl mb-3 text-[#F2D18B]">⛶</div>
-        <div className="text-lg font-bold text-[#F2D18B] mb-1">点击进入全屏</div>
-        <div className="text-xs text-slate-300">获得最佳游戏体验</div>
-      </div>
+      {isFullscreen ? '⛶' : '⛶'}
     </button>
   );
 }

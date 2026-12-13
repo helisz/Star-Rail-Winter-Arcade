@@ -42,6 +42,30 @@ function detectDevQuery(): boolean {
   return params.get('dev') === '1';
 }
 
+function loadDevFlags(): DevFlags {
+  if (typeof window === 'undefined') {
+    return { godMode: false, infiniteResources: false, showHitboxes: false };
+  }
+  try {
+    const saved = localStorage.getItem('devFlags');
+    if (saved) {
+      return JSON.parse(saved);
+    }
+  } catch {
+    // ignore
+  }
+  return { godMode: false, infiniteResources: false, showHitboxes: false };
+}
+
+function saveDevFlags(flags: DevFlags): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem('devFlags', JSON.stringify(flags));
+  } catch {
+    // ignore
+  }
+}
+
 const DEFAULT_LOADOUT: BattleItemSlot[] = [
   { id: 'heal_spray', count: 2 },
   { id: 'thaw_agent', count: 1 },
@@ -164,11 +188,7 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
   muted: false,
   isPortraitBlocked: false,
   isDevEnabled: detectDevQuery(),
-  devFlags: {
-    godMode: false,
-    infiniteResources: false,
-    showHitboxes: false,
-  },
+  devFlags: loadDevFlags(),
 
   pendingSwitchTo: null,
   pendingUseItem: null,
@@ -286,13 +306,14 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
 
   setPortraitBlocked: (blocked) => set({ isPortraitBlocked: blocked }),
 
-  setDevFlag: (key, value) =>
-    set((state) => ({
-      devFlags: {
-        ...state.devFlags,
-        [key]: value,
-      },
-    })),
+  setDevFlag: (key, value) => {
+    const newFlags = {
+      ...get().devFlags,
+      [key]: value,
+    };
+    saveDevFlags(newFlags);
+    set({ devFlags: newFlags });
+  },
 
   // 存档 Actions 实现
   initSave: async () => {

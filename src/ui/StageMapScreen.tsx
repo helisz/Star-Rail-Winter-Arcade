@@ -22,32 +22,32 @@ export function StageMapScreen() {
   const totalItems = loadoutItems.reduce((sum, slot) => sum + slot.count, 0);
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-[#1a202a] safe-x py-3 overflow-y-auto">
+    <div className="absolute inset-0 z-30 flex flex-col bg-[#1a202a] safe-x py-2 overflow-y-auto">
       {/* 顶栏 */}
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between mb-2 px-1">
         <button
           type="button"
           onClick={() => {
             AudioManager.playSfx('ui_click');
             setScreen('TITLE');
           }}
-          className="pixel-btn px-3 py-1.5 text-xs text-[#F2D18B] cursor-pointer"
+          className="pixel-btn px-2 py-1 text-[10px] text-[#F2D18B] cursor-pointer"
         >
-          ← 返回营地
+          ← 返回
         </button>
         <div className="text-center">
-          <div className="text-[10px] tracking-[0.25em] text-[#48B8B0]">CHAPTER 1 · JARILO-VI</div>
-          <h2 className="text-base sm:text-lg font-bold text-[#F2D18B]">贝洛伯格雪原路线图</h2>
+          <div className="text-[8px] tracking-[0.2em] text-[#48B8B0]">CHAPTER 1-2</div>
+          <h2 className="text-sm font-bold text-[#F2D18B]">选择关卡</h2>
         </div>
-        <div className="pixel-panel px-3 py-1 text-xs text-slate-200">
-          3 人小队 + 战前补给
+        <div className="pixel-panel px-2 py-0.5 text-[10px] text-slate-200">
+          3人小队
         </div>
       </div>
 
       {/* 主内容区 */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0">
-        {/* 左侧：关卡节点 */}
-        <div className="lg:col-span-5 flex flex-col gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0 px-1">
+        {/* 左侧：关卡节点（紧凑列表） */}
+        <div className="lg:col-span-4 flex flex-col gap-1">
           {STAGES.map((st) => {
             const active = st.id === selectedStageId;
             return (
@@ -58,49 +58,51 @@ export function StageMapScreen() {
                   AudioManager.playSfx('ui_click');
                   selectStage(st.id);
                 }}
-                className={`text-left p-2.5 cursor-pointer transition-all ${
+                className={`text-left p-2 cursor-pointer transition-all ${
                   active ? 'pixel-panel-gold' : 'pixel-panel opacity-85 hover:opacity-100'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[#F2D18B]">
-                    {st.code} · {st.name}
+                  <span className="text-xs font-bold text-[#F2D18B]">
+                    {st.code} {st.name}
                   </span>
-                  <span className="text-[11px] px-2 py-0.5 bg-[#161a22] border border-[#2A7B76] text-[#48B8B0]">
+                  <span className="text-[9px] px-1.5 py-0.5 bg-[#161a22] border border-[#2A7B76] text-[#48B8B0]">
                     Lv.{st.enemyLevel}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-300 mt-0.5">{st.subtitle}</p>
+                <p className="text-[9px] text-slate-400 mt-0.5 truncate">{st.subtitle}</p>
               </button>
             );
           })}
         </div>
 
-        {/* 右侧：关卡情报 + 3人编队 + 战前道具 */}
-        <div className="lg:col-span-7 flex flex-col gap-2.5">
-          <div className="pixel-panel p-3.5">
+        {/* 右侧：关卡情报 + 编队 + 道具 */}
+        <div className="lg:col-span-8 flex flex-col gap-2">
+          {/* 关卡情报（紧凑） */}
+          <div className="pixel-panel p-2.5">
             <div className="flex items-center justify-between mb-1">
-              <h3 className="text-base font-bold text-[#F2D18B]">
+              <h3 className="text-sm font-bold text-[#F2D18B]">
                 {stage.code} {stage.name}
               </h3>
-              <span className="text-xs text-[#48B8B0]">{stage.waves.length} 个推进波次</span>
+              <span className="text-[10px] text-[#48B8B0]">{stage.waves.length} 波次</span>
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed mb-2">{stage.description}</p>
-            <div className="text-[11px] text-[#C9A66B] bg-[#1b2029] px-2.5 py-1 border border-[#2A7B76]/60">
+            <p className="text-[10px] text-slate-300 leading-relaxed mb-1.5 line-clamp-2">{stage.description}</p>
+            <div className="text-[9px] text-[#C9A66B] bg-[#1b2029] px-2 py-0.5 border border-[#2A7B76]/60">
               🎁 {stage.rewards}
             </div>
           </div>
 
-          <div className="pixel-panel p-3.5 flex-1 flex flex-col justify-between gap-3">
-            {/* 3 人小队编排 */}
+          {/* 编队 + 道具（合并面板） */}
+          <div className="pixel-panel p-2.5 flex-1 flex flex-col justify-between gap-2">
+            {/* 3 人小队 */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-bold text-[#48B8B0] tracking-wider">
-                  出战小队（{selectedSquadIds.length}/3 · 战斗中 Q/E 切换）
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold text-[#48B8B0] tracking-wider">
+                  出战小队（{selectedSquadIds.length}/3）
                 </span>
-                <span className="text-[10px] text-slate-400">后台每秒回血 1.5% · 充能 50%</span>
+                <span className="text-[8px] text-slate-500">Q/E 切换</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">
                 {ALL_CHARACTER_IDS.map((id) => {
                   const cfg = CHARACTERS[id];
                   const slotIdx = selectedSquadIds.indexOf(id);
@@ -113,64 +115,59 @@ export function StageMapScreen() {
                         AudioManager.playSfx('ui_click');
                         toggleSquadMember(id);
                       }}
-                      className={`p-2 text-left cursor-pointer border-2 transition-all ${
+                      className={`p-1.5 text-center cursor-pointer border transition-all ${
                         isSelected
                           ? 'bg-[#23323b] border-[#C9A66B]'
-                          : 'bg-[#1f242e] border-[#333c4a] opacity-75 hover:opacity-100'
+                          : 'bg-[#1f242e] border-[#333c4a] opacity-60 hover:opacity-100'
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-0.5">
+                      <div className="flex items-center justify-center mb-0.5">
                         <span
-                          className="inline-block w-3 h-3 border border-white/60"
+                          className="inline-block w-2.5 h-2.5 border border-white/60"
                           style={{ backgroundColor: cfg.hexAccent }}
                         />
-                        {isSelected && (
-                          <span className="text-[10px] font-bold text-[#F2D18B]">
-                            #{slotIdx + 1}
-                          </span>
-                        )}
                       </div>
-                      <div className="text-xs font-bold text-white">{cfg.name}</div>
-                      <div className="text-[10px] text-slate-300">{cfg.weaponType}</div>
+                      <div className="text-[10px] font-bold text-white leading-tight">{cfg.name}</div>
+                      {isSelected && (
+                        <div className="text-[8px] font-bold text-[#F2D18B]">#{slotIdx + 1}</div>
+                      )}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* 战前道具携带栏（最多 4 个） */}
+            {/* 战前道具 */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-bold text-[#C9A66B]">
-                  战前道具携带栏（{totalItems}/4 · 战斗中按 1/2/3 使用）
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold text-[#C9A66B]">
+                  战前道具（{totalItems}/4）
                 </span>
+                <span className="text-[8px] text-slate-500">1/2/3 使用</span>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
                 {ALL_BATTLE_ITEM_IDS.map((itemId, idx) => {
                   const cfg = BATTLE_ITEMS[itemId];
                   const count = loadoutItems.find((s) => s.id === itemId)?.count ?? 0;
                   return (
                     <div
                       key={itemId}
-                      className="bg-[#1b2029] border border-[#2A7B76]/70 p-2 flex flex-col justify-between"
+                      className="bg-[#1b2029] border border-[#2A7B76]/70 p-1.5 flex flex-col justify-between"
                     >
-                      <div className="flex items-center justify-between text-[11px] font-bold">
+                      <div className="flex items-center justify-between text-[10px] font-bold">
                         <span style={{ color: cfg.color }}>
-                          [{idx + 1}] {cfg.name}
+                          [{idx + 1}] {cfg.shortName}
                         </span>
                         <span className="text-white">×{count}</span>
                       </div>
-                      <p className="text-[9px] text-slate-400 my-1 leading-tight">
-                        {cfg.description}
-                      </p>
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex items-center justify-end gap-0.5 mt-1">
                         <button
                           type="button"
                           onClick={() => {
                             AudioManager.playSfx('ui_click');
                             adjustLoadoutItem(itemId, -1);
                           }}
-                          className="pixel-btn w-6 h-5 text-xs leading-none cursor-pointer"
+                          className="pixel-btn w-5 h-4 text-[10px] leading-none cursor-pointer"
                         >
                           -
                         </button>
@@ -180,7 +177,7 @@ export function StageMapScreen() {
                             AudioManager.playSfx('ui_click');
                             adjustLoadoutItem(itemId, 1);
                           }}
-                          className="pixel-btn w-6 h-5 text-xs leading-none cursor-pointer"
+                          className="pixel-btn w-5 h-4 text-[10px] leading-none cursor-pointer"
                         >
                           +
                         </button>
@@ -191,7 +188,8 @@ export function StageMapScreen() {
               </div>
             </div>
 
-            <div className="flex justify-end">
+            {/* 出征按钮 */}
+            <div className="flex justify-end pt-1">
               <button
                 type="button"
                 data-testid="btn-launch-battle"
@@ -200,9 +198,9 @@ export function StageMapScreen() {
                   AudioManager.playSfx('ui_click');
                   startBattle(stage.id);
                 }}
-                className="pixel-btn-jade px-8 py-2.5 text-sm font-bold tracking-widest text-white cursor-pointer"
+                className="pixel-btn-jade px-6 py-2 text-xs font-bold tracking-widest text-white cursor-pointer"
               >
-                ⚔ 立即出征 ({stage.code})
+                ⚔ 出征 ({stage.code})
               </button>
             </div>
           </div>
