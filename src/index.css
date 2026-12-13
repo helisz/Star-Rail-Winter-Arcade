@@ -22,36 +22,43 @@ body,
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
-@keyframes ultSlash {
+@keyframes ultDiagonal {
   0% {
-    transform: rotate(-45deg) translateX(-100%);
     opacity: 0;
+    transform: translateX(-100%);
   }
   50% {
     opacity: 1;
   }
   100% {
-    transform: rotate(-45deg) translateX(100%);
     opacity: 0;
+    transform: translateX(100%);
   }
 }
 
-@keyframes ultZoom {
+@keyframes ultPortrait {
   0% {
-    transform: scale(0.5);
     opacity: 0;
-  }
-  50% {
-    transform: scale(1.2);
-    opacity: 1;
+    transform: translateY(40px);
   }
   100% {
-    transform: scale(1);
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
-@keyframes ultGlow {
+@keyframes ultNameplate {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 60px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes ultParticles {
   0% {
     opacity: 0;
   }

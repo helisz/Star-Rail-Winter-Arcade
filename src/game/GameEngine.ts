@@ -1970,6 +1970,35 @@ export class GameEngine {
   private updateCamera(minBoundX: number, maxBoundX: number): void {
     if (!this.player) return;
 
+    // 大招特写时摄像机聚焦放大
+    if (this.ultFreezeTimer > 0) {
+      // 焦点锚定：当前角色位置，偏向左中偏下
+      const focusX = this.player.worldX - this.viewportWidth * 0.3;
+      const focusY = this.player.worldY - 40;
+
+      // 平滑推镜
+      this.cameraX += (focusX - this.cameraX) * 0.2;
+      this.cameraY += (focusY - this.cameraY) * 0.2;
+
+      // 镜头放大 1.3x
+      const targetZoom = 1.3;
+      this.worldContainer.scale.set(
+        this.worldContainer.scale.x + (targetZoom - this.worldContainer.scale.x) * 0.2
+      );
+
+      // 应用位置
+      this.worldContainer.x = Math.round(-this.cameraX * this.worldContainer.scale.x);
+      this.worldContainer.y = Math.round(-this.cameraY * this.worldContainer.scale.y);
+      return;
+    }
+
+    // 大招结束，恢复默认缩放
+    if (this.worldContainer.scale.x !== 1) {
+      this.worldContainer.scale.set(
+        this.worldContainer.scale.x + (1 - this.worldContainer.scale.x) * 0.2
+      );
+    }
+
     // 水平平滑跟随
     const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
     const minCamX = Math.max(0, minBoundX);

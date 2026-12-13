@@ -56,66 +56,87 @@ export function BattleHUD() {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between px-3 py-2">
-      {/* 终结技全屏时停特写横幅（斜向左下到右上，角色放大50%） */}
+      {/* 终结技全屏时停特写（对角线切屏 + 右侧立绘 + 底部铭牌） */}
       {ultimateCutin && (
         <div className="pointer-events-none absolute inset-0 z-35 overflow-hidden">
-          {/* 斜向背景条带（左下到右上） */}
+          {/* 对角线能量切屏遮罩（左下到右上） */}
           <div
-            className="absolute w-[200%] h-[150%] -left-1/2 -top-1/4"
+            className="absolute inset-0"
             style={{
-              background: `linear-gradient(135deg, transparent 30%, ${ultimateCutin.hexPrimary}cc 50%, transparent 70%)`,
-              transform: 'rotate(-45deg)',
-              animation: 'ultSlash 1s ease-out forwards',
+              background: `linear-gradient(135deg, transparent 40%, ${ultimateCutin.hexPrimary}80 50%, transparent 60%)`,
+              animation: 'ultDiagonal 1s ease-out forwards',
             }}
           />
 
-          {/* 角色立绘 + 技能名（居中，放大50%） */}
-          <div className="absolute inset-0 flex items-center justify-center">
+          {/* 右侧角色立绘（从下方微距浮现渐入） */}
+          <div
+            className="absolute right-8 top-1/2 -translate-y-1/2"
+            style={{
+              animation: 'ultPortrait 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+            }}
+          >
+            {/* 简单轮廓立绘 */}
             <div
-              className="flex flex-col items-center text-center"
+              className="w-40 h-56 flex items-end justify-center"
               style={{
-                animation: 'ultZoom 1s ease-out forwards',
+                background: `linear-gradient(180deg, ${ultimateCutin.hexPrimary}40 0%, ${ultimateCutin.hexPrimary}80 100%)`,
+                clipPath: 'polygon(50% 0%, 80% 20%, 100% 60%, 90% 100%, 10% 100%, 0% 60%, 20% 20%)',
+                border: `2px solid ${ultimateCutin.hexAccent}`,
               }}
             >
-              {/* 角色立绘占位（放大150%） */}
               <div
-                className="w-32 h-32 rounded-full flex items-center justify-center text-4xl font-bold text-white mb-4 border-4"
-                style={{
-                  backgroundColor: ultimateCutin.hexPrimary,
-                  borderColor: ultimateCutin.hexAccent,
-                  transform: 'scale(1.5)',
-                  boxShadow: `0 0 40px ${ultimateCutin.hexAccent}`,
-                }}
+                className="text-6xl font-bold mb-4"
+                style={{ color: ultimateCutin.hexAccent }}
               >
                 {ultimateCutin.characterName.slice(0, 1)}
               </div>
+            </div>
+            {/* 角色名 */}
+            <div
+              className="text-center mt-2 text-sm font-bold tracking-widest"
+              style={{ color: ultimateCutin.hexAccent }}
+            >
+              {ultimateCutin.characterName}
+            </div>
+          </div>
 
-              {/* 技能名 */}
+          {/* 底部终结技铭牌（垂直滑入） */}
+          <div
+            className="absolute bottom-8 left-1/2 -translate-x-1/2"
+            style={{
+              animation: 'ultNameplate 0.2s ease-out forwards',
+            }}
+          >
+            <div
+              className="px-8 py-3 text-center"
+              style={{
+                background: '#2B303A',
+                border: '2px solid #C9A66B',
+                boxShadow: 'inset 0 0 0 2px rgba(42, 123, 118, 0.45), 0 4px 0 rgba(10, 12, 16, 0.85)',
+              }}
+            >
+              <div className="text-[10px] tracking-[0.3em] text-[#48B8B0] font-bold mb-1">
+                终结技
+              </div>
               <div
-                className="text-3xl font-black tracking-widest drop-shadow-[0_3px_0_#101318] mb-2"
+                className="text-2xl font-black tracking-widest"
                 style={{ color: ultimateCutin.hexAccent }}
               >
                 {ultimateCutin.ultimateName}
               </div>
-
-              {/* 角色名 */}
-              <div className="text-sm tracking-[0.4em] text-[#48B8B0] font-bold mb-2">
-                {ultimateCutin.characterName}
-              </div>
-
               {/* 台词 */}
-              <div className="text-lg text-slate-100 italic mt-2 px-8 py-2 bg-black/50 rounded">
+              <div className="text-sm text-slate-300 italic mt-2">
                 "{ultimateCutin.quote}"
               </div>
             </div>
           </div>
 
-          {/* 斜向光效线条 */}
+          {/* 粒子光效 */}
           <div
-            className="absolute inset-0"
+            className="absolute inset-0 pointer-events-none"
             style={{
-              background: `linear-gradient(135deg, transparent 45%, ${ultimateCutin.hexAccent}40 50%, transparent 55%)`,
-              animation: 'ultGlow 1s ease-out forwards',
+              background: `radial-gradient(circle at 70% 50%, ${ultimateCutin.hexAccent}20 0%, transparent 50%)`,
+              animation: 'ultParticles 1s ease-out forwards',
             }}
           />
         </div>
