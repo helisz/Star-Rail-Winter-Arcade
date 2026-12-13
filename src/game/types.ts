@@ -1,4 +1,4 @@
-export type ScreenState = 'BOOT' | 'TITLE' | 'STAGE_MAP' | 'ARMORY' | 'GACHA' | 'BATTLE';
+export type ScreenState = 'BOOT' | 'TITLE' | 'STAGE_MAP' | 'ARMORY' | 'GACHA' | 'GROWTH' | 'BATTLE';
 
 export type ModalState = 'NONE' | 'PAUSE' | 'VICTORY' | 'DEFEAT' | 'DEV_TOOLS';
 

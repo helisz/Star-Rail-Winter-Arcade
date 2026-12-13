@@ -4,6 +4,8 @@ import {
   DEFAULT_SQUAD,
   INITIAL_SP,
   STAGES,
+  getMaxLevel,
+  getExpNeeded,
 } from '../game/constants';
 import type {
   BattleItemId,
@@ -420,10 +422,48 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
       if (!stage.bestRating || rating < stage.bestRating) stage.bestRating = rating;
       // 首通奖励
       if (stage.clearCount === 1) {
-        const rewards: Record<string, number> = { '1-1': 160, '1-2': 240, '1-3': 320, '1-4': 600 };
+        const rewards: Record<string, number> = { '1-1': 160, '1-2': 240, '1-3': 320, '1-4': 600, '2-1': 800, '2-2': 1000, '2-3': 1500 };
         newData.currency.stellarJade += rewards[stageId] ?? 0;
         newData.currency.credits += (rewards[stageId] ?? 0) * 25;
       }
+
+      // 材料掉落（根据关卡）
+      const stageConfig = STAGES.find((s) => s.id === stageId);
+      if (stageConfig) {
+        const materialDrops: Record<string, string[]> = {
+          '1-3': ['mat_physical_blade', 'mat_wind_feather', 'mat_ice_core'],
+          '2-3': ['mat_fire_heart', 'mat_imaginary_shard', 'mat_quantum_crystal'],
+        };
+        const drops = materialDrops[stageId];
+        if (drops) {
+          for (const matId of drops) {
+            // 每个材料独立判定掉落
+            if (Math.random() < 0.3) {
+              newData.inventory.materials[matId] = (newData.inventory.materials[matId] ?? 0) + 1;
+            }
+          }
+        }
+      }
+
+      // 角色经验获取（所有上场角色）
+      const expGain = stageConfig ? stageConfig.enemyLevel * 100 : 100;
+      for (const char of newData.characters) {
+        // 只有上场角色获得经验
+        if (get().selectedSquadIds.includes(char.id as CharacterId)) {
+          char.exp += expGain;
+          // 自动升级
+          while (char.level < getMaxLevel(char.ascension)) {
+            const expNeeded = getExpNeeded(char.level);
+            if (char.exp >= expNeeded) {
+              char.exp -= expNeeded;
+              char.level += 1;
+            } else {
+              break;
+            }
+          }
+        }
+      }
+
       set({ saveData: newData });
       saveManager.save(newData);
     }

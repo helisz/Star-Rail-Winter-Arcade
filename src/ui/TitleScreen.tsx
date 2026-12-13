@@ -79,6 +79,14 @@ export function TitleScreen() {
             ✦ 光锥跃迁
           </button>
 
+          <button
+            type="button"
+            onClick={() => handleAction(() => setScreen('GROWTH'))}
+            className="pixel-btn px-5 py-3 text-sm font-bold text-[#F2D18B] cursor-pointer w-56 sm:w-auto"
+          >
+            📈 角色成长
+          </button>
+
           {isDevEnabled && (
             <button
               type="button"

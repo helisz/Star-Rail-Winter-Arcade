@@ -6,6 +6,7 @@ import { BootScreen } from './ui/BootScreen';
 import { ModalOverlay } from './ui/ModalOverlay';
 import { ArmoryScreen } from './ui/ArmoryScreen';
 import { GachaScreen } from './ui/GachaScreen';
+import { CharacterGrowthScreen } from './ui/CharacterGrowthScreen';
 import { StageMapScreen } from './ui/StageMapScreen';
 import { TitleScreen } from './ui/TitleScreen';
 import { TouchControls } from './ui/TouchControls';
@@ -120,6 +121,7 @@ export function App() {
         {screen === 'STAGE_MAP' && <StageMapScreen />}
         {screen === 'ARMORY' && <ArmoryScreen />}
         {screen === 'GACHA' && <GachaScreen />}
+        {screen === 'GROWTH' && <CharacterGrowthScreen />}
         {screen === 'BATTLE' && (
           <>
             <BattleHUD />
