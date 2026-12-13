@@ -87,13 +87,14 @@ export function BattleHUD() {
         {/* 左列（固定 28%）：3 角色垂直排列 + 右侧大招按钮 */}
         <div
           data-testid="hud-left"
-          className="pointer-events-auto w-[28%] shrink-0 flex gap-2"
+          className="pointer-events-auto w-[28%] shrink-0 flex gap-2 scale-75 origin-top-left"
         >
           {/* 左侧：3 角色头像垂直排列 */}
           <div className="flex flex-col gap-2 flex-1">
-            {activeSquad.map((member) => {
+            {activeSquad.map((member, index) => {
               const cfg = CHARACTERS[member.id];
               const isActive = member.id === currentCharacter;
+              const isBench = index > 0; // 第二、第三个角色
               const hpPct = Math.max(0, Math.min(100, (member.hp / member.maxHp) * 100));
               const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
 
@@ -103,34 +104,35 @@ export function BattleHUD() {
                   type="button"
                   disabled={!member.alive}
                   onClick={() => requestSwitchCharacter(member.id, false)}
-                  className={`flex items-center gap-2 p-1.5 rounded cursor-pointer transition-all active:scale-95 ${
+                  className={`flex items-center gap-2 p-1.5 cursor-pointer transition-all active:scale-95 ${
                     isActive ? 'bg-[#2A7B76]/30 ring-1 ring-[#48B8B0]' : 'bg-[#1b2029]/60'
-                  } ${!member.alive ? 'opacity-40 grayscale' : ''}`}
+                  } ${!member.alive ? 'opacity-40 grayscale' : ''} ${isBench ? 'scale-60 origin-left' : ''}`}
+                  style={{ borderRadius: 0 }} // 去掉圆角
                 >
                   {/* 头像 */}
                   <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0"
-                    style={{ backgroundColor: cfg.hexPrimary }}
+                    className="w-10 h-10 flex items-center justify-center text-sm font-bold text-white shrink-0"
+                    style={{ backgroundColor: cfg.hexPrimary, borderRadius: 0 }}
                   >
                     {member.name.slice(0, 1)}
                   </div>
 
                   {/* 血条 + 能量条（更粗更明显） */}
                   <div className="flex-1 min-w-0">
-                    <div className="text-[10px] font-bold text-white truncate mb-0.5">
+                    <div className="text-[10px] font-bold text-white truncate mb-0.5 text-left">
                       {member.name}
                     </div>
                     {/* 血条 - 加粗 */}
-                    <div className="h-3 w-full bg-[#0a0d12] rounded-full overflow-hidden mb-1">
+                    <div className="h-3 w-full bg-[#0a0d12] overflow-hidden mb-1" style={{ borderRadius: 0 }}>
                       <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full transition-all"
+                        className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
                         style={{ width: `${hpPct}%` }}
                       />
                     </div>
                     {/* 能量条 - 加粗 */}
-                    <div className="h-2 w-full bg-[#0a0d12] rounded-full overflow-hidden">
+                    <div className="h-2 w-full bg-[#0a0d12] overflow-hidden" style={{ borderRadius: 0 }}>
                       <div
-                        className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] rounded-full transition-all"
+                        className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] transition-all"
                         style={{ width: `${enPct}%` }}
                       />
                     </div>
@@ -142,9 +144,10 @@ export function BattleHUD() {
 
           {/* 右侧：3 个大招按钮垂直排列 */}
           <div className="flex flex-col gap-2">
-            {activeSquad.map((member) => {
+            {activeSquad.map((member, index) => {
               const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
               const ultReady = member.alive && member.energy >= MAX_ENERGY;
+              const isBench = index > 0;
 
               return (
                 <button
@@ -152,11 +155,12 @@ export function BattleHUD() {
                   type="button"
                   disabled={!ultReady}
                   onClick={() => requestSwitchCharacter(member.id, true)}
-                  className={`w-12 h-12 rounded-full flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer transition-all active:scale-90 ${
+                  className={`w-12 h-12 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer transition-all active:scale-90 ${
                     ultReady
                       ? 'bg-[#C9A66B] text-black shadow-[0_0_12px_#F2D18B] animate-pulse'
                       : 'bg-[#1b2029]/60 text-slate-500'
-                  } ${!member.alive ? 'opacity-30' : ''}`}
+                  } ${!member.alive ? 'opacity-30' : ''} ${isBench ? 'scale-60' : ''}`}
+                  style={{ borderRadius: 0 }}
                 >
                   <span>{Math.round(enPct)}%</span>
                   <span className="text-[8px]">大招</span>
@@ -239,7 +243,7 @@ export function BattleHUD() {
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <div className="pixel-panel px-4 py-1.5 text-center">
+              <div className="px-4 py-1.5 text-center">
                 <div className="text-[10px] tracking-[0.25em] text-[#48B8B0] font-bold">
                   SECTOR PROGRESS
                 </div>
@@ -333,8 +337,8 @@ export function BattleHUD() {
             </span>
           </div>
 
-          {/* 第三行：战前携带道具快捷栏 */}
-          <div className="flex items-center justify-end gap-1 w-full">
+          {/* 第三行：战前携带道具快捷栏（图标 + 右下角数量气泡） */}
+          <div className="flex items-center justify-end gap-2 w-full">
             {battleItems.map((slot, idx) => {
               const cfg = BATTLE_ITEMS[slot.id];
               return (
@@ -344,12 +348,17 @@ export function BattleHUD() {
                   disabled={slot.count <= 0}
                   onClick={() => requestUseBattleItem(slot.id)}
                   title={`${cfg.name} (${idx + 1}): ${cfg.description}`}
-                  className={`pixel-panel px-1.5 py-0.5 text-[10px] font-bold cursor-pointer transition-opacity ${
+                  className={`relative w-10 h-10 flex items-center justify-center text-lg cursor-pointer transition-all active:scale-90 ${
                     slot.count <= 0 ? 'opacity-35 cursor-not-allowed' : 'hover:brightness-110'
                   }`}
                   style={{ color: cfg.color }}
                 >
-                  [{idx + 1}]{cfg.shortName}×{slot.count}
+                  {/* 图标 */}
+                  <span>{cfg.shortName}</span>
+                  {/* 右下角数量气泡 */}
+                  <span className="absolute -bottom-1 -right-1 bg-[#1b2029] text-[10px] font-bold px-1 min-w-[16px] text-center border border-slate-600">
+                    {slot.count}
+                  </span>
                 </button>
               );
             })}

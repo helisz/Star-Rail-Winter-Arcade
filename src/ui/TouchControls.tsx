@@ -256,10 +256,11 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
 
   return (
     <div className="pointer-events-none absolute inset-0 z-25 safe-x">
-      {/* 左半屏 nipplejs 动态浮动摇杆热区 */}
+      {/* 左半屏 nipplejs 动态浮动摇杆热区（避开左上角头像区域） */}
       <div
         ref={zoneRef}
-        className="pointer-events-auto absolute left-0 bottom-0 w-[45%] h-[75%] touch-none"
+        className="pointer-events-auto absolute left-0 bottom-0 w-[45%] h-[60%] touch-none"
+        style={{ top: '40%' }} // 从 40% 开始，避开左上角头像
       />
 
       {/* 右下角 ARPG 扇形轮盘技能栏 */}
