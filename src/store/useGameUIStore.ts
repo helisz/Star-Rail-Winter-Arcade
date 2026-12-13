@@ -164,6 +164,7 @@ export interface GameUIStore {
   addRelic: (relic: import('../game/relic/types').RelicConfig) => void;
   equipLightCone: (characterId: string, lightConeId: string | null) => void;
   equipRelic: (characterId: string, slot: number, relicId: string | null) => void;
+  updateCharacterTrace: (characterId: string, traces: number[], tracePoints: number) => void;
   recordStageClear: (stageId: string, time: number, combo: number, rating: 'S' | 'A' | 'B' | 'C') => void;
   performGacha: (count: number) => Promise<import('../game/gacha/GachaSystem').GachaResult[]>;
 }
@@ -417,6 +418,19 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
     const char = newData.characters.find((c) => c.id === characterId);
     if (char) {
       char.equippedRelics[slot] = relicId;
+      set({ saveData: newData });
+      saveManager.save(newData);
+    }
+  },
+
+  updateCharacterTrace: (characterId, traces, tracePoints) => {
+    const { saveData } = get();
+    if (!saveData) return;
+    const newData = { ...saveData };
+    const char = newData.characters.find((c) => c.id === characterId);
+    if (char) {
+      char.traces = traces;
+      char.tracePoints = tracePoints;
       set({ saveData: newData });
       saveManager.save(newData);
     }

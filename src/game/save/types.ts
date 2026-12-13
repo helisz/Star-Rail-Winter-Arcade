@@ -7,6 +7,8 @@ export interface CharacterSaveData {
   ascension: number; // 突破阶段
   equippedLightCone: string | null; // 装备的光锥 ID
   equippedRelics: (string | null)[]; // 6 部位遗器 ID 数组
+  tracePoints: number; // 行迹点
+  traces: number[]; // 已解锁行迹节点索引（0-14）
 }
 
 export interface LightConeSaveData {
@@ -92,6 +94,8 @@ export function createInitialSave(): GameSaveData {
         ascension: 0,
         equippedLightCone: null,
         equippedRelics: [null, null, null, null, null, null],
+        tracePoints: 0,
+        traces: [],
       },
       {
         id: 'danheng',
@@ -100,6 +104,8 @@ export function createInitialSave(): GameSaveData {
         ascension: 0,
         equippedLightCone: null,
         equippedRelics: [null, null, null, null, null, null],
+        tracePoints: 0,
+        traces: [],
       },
       {
         id: 'march7th',
@@ -108,6 +114,8 @@ export function createInitialSave(): GameSaveData {
         ascension: 0,
         equippedLightCone: null,
         equippedRelics: [null, null, null, null, null, null],
+        tracePoints: 0,
+        traces: [],
       },
       {
         id: 'natasha',
@@ -116,6 +124,8 @@ export function createInitialSave(): GameSaveData {
         ascension: 0,
         equippedLightCone: null,
         equippedRelics: [null, null, null, null, null, null],
+        tracePoints: 0,
+        traces: [],
       },
       {
         id: 'himeko',
@@ -124,6 +134,8 @@ export function createInitialSave(): GameSaveData {
         ascension: 0,
         equippedLightCone: null,
         equippedRelics: [null, null, null, null, null, null],
+        tracePoints: 0,
+        traces: [],
       },
       {
         id: 'welt',
@@ -132,6 +144,8 @@ export function createInitialSave(): GameSaveData {
         ascension: 0,
         equippedLightCone: null,
         equippedRelics: [null, null, null, null, null, null],
+        tracePoints: 0,
+        traces: [],
       },
       {
         id: 'seele',
@@ -140,6 +154,8 @@ export function createInitialSave(): GameSaveData {
         ascension: 0,
         equippedLightCone: null,
         equippedRelics: [null, null, null, null, null, null],
+        tracePoints: 0,
+        traces: [],
       },
     ],
     inventory: {
