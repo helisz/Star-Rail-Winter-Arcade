@@ -42,6 +42,7 @@ import type {
 import { VfxManager } from './VfxManager';
 import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
 import { calcRelicTotalStats } from './relic/types';
+import { calcCharacterStats } from './constants';
 
 interface Projectile {
   gfx: Graphics;
@@ -1080,6 +1081,20 @@ export class GameEngine {
     const store = useGameUIStore.getState();
     const saveData = store.saveData;
 
+    // 获取角色成长属性
+    let charLevel = 1;
+    let charAscension = 0;
+    if (saveData) {
+      const charSave = saveData.characters.find((c) => c.id === cfg.id);
+      if (charSave) {
+        charLevel = charSave.level;
+        charAscension = charSave.ascension;
+      }
+    }
+
+    // 计算成长后的基础属性
+    const grownStats = calcCharacterStats(cfg, charLevel, charAscension);
+
     // 计算装备加成
     let equipAtkBonus = 0;
     let equipCritRateBonus = 0;
@@ -1121,13 +1136,13 @@ export class GameEngine {
           .filter((r): r is NonNullable<typeof r> => r != null);
         const relicStats = calcRelicTotalStats(equippedRelics);
         equipAtkBonus += relicStats.atk ?? 0;
-        equipAtkBonus += (relicStats.atk_pct ?? 0) * cfg.atk * 0.01;
+        equipAtkBonus += (relicStats.atk_pct ?? 0) * grownStats.atk * 0.01;
         equipCritRateBonus += (relicStats.crit_rate ?? 0) * 0.01;
         equipCritDmgBonus += (relicStats.crit_dmg ?? 0) * 0.01;
       }
     }
 
-    const totalAtk = cfg.atk + equipAtkBonus;
+    const totalAtk = grownStats.atk + equipAtkBonus;
     const baseCritRate = 0.24 + equipCritRateBonus;
     const baseCritDmg = 1.5 + equipCritDmgBonus;
     const isCrit = payload.isCritGuaranteed || Math.random() < baseCritRate;

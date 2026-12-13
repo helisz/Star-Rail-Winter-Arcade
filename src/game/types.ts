@@ -34,6 +34,24 @@ export type EnemyType =
 
 export type BattleItemId = 'heal_spray' | 'thaw_agent' | 'energy_drink';
 
+// 突破材料类型
+export type MaterialId =
+  | 'mat_physical_blade'    // 破碎残刃
+  | 'mat_wind_feather'      // 风之羽
+  | 'mat_ice_core'          // 冰晶核
+  | 'mat_fire_heart'        // 熔火之心
+  | 'mat_imaginary_shard'   // 虚空碎片
+  | 'mat_quantum_crystal';  // 量子结晶
+
+export interface MaterialConfig {
+  id: MaterialId;
+  name: string;
+  element: 'physical' | 'wind' | 'ice' | 'fire' | 'imaginary' | 'quantum';
+  description: string;
+  sourceStage: string; // 掉落关卡
+  dropRate: number;    // 掉落概率 0-1
+}
+
 export interface BattleItemConfig {
   id: BattleItemId;
   name: string;

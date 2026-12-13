@@ -4,6 +4,8 @@ import type {
   CharacterConfig,
   CharacterId,
   StageConfig,
+  MaterialConfig,
+  MaterialId,
 } from './types';
 
 // 360p 基准垂直视口分辨率 + 432px 扩展垂直地图（支持上下平滑滚动）
@@ -648,3 +650,97 @@ export const STAGES: StageConfig[] = [
     ],
   },
 ];
+
+// ==================== 突破材料配置 ====================
+export const MATERIALS: Record<MaterialId, MaterialConfig> = {
+  mat_physical_blade: {
+    id: 'mat_physical_blade',
+    name: '破碎残刃',
+    element: 'physical',
+    description: '断裂的武器碎片，蕴含物理之力',
+    sourceStage: '1-3',
+    dropRate: 0.3,
+  },
+  mat_wind_feather: {
+    id: 'mat_wind_feather',
+    name: '风之羽',
+    element: 'wind',
+    description: '轻盈的风之羽毛，随风飘散',
+    sourceStage: '1-3',
+    dropRate: 0.3,
+  },
+  mat_ice_core: {
+    id: 'mat_ice_core',
+    name: '冰晶核',
+    element: 'ice',
+    description: '永冻冰晶的核心，寒气逼人',
+    sourceStage: '1-3',
+    dropRate: 0.3,
+  },
+  mat_fire_heart: {
+    id: 'mat_fire_heart',
+    name: '熔火之心',
+    element: 'fire',
+    description: '燃烧的熔火核心，炽热无比',
+    sourceStage: '2-3',
+    dropRate: 0.25,
+  },
+  mat_imaginary_shard: {
+    id: 'mat_imaginary_shard',
+    name: '虚空碎片',
+    element: 'imaginary',
+    description: '来自虚数的碎片，扭曲现实',
+    sourceStage: '2-3',
+    dropRate: 0.25,
+  },
+  mat_quantum_crystal: {
+    id: 'mat_quantum_crystal',
+    name: '量子结晶',
+    element: 'quantum',
+    description: '量子态的结晶体，闪烁不定',
+    sourceStage: '2-3',
+    dropRate: 0.25,
+  },
+};
+
+// 角色属性到材料的映射
+export const ELEMENT_TO_MATERIAL: Record<string, MaterialId> = {
+  physical: 'mat_physical_blade',
+  wind: 'mat_wind_feather',
+  ice: 'mat_ice_core',
+  fire: 'mat_fire_heart',
+  imaginary: 'mat_imaginary_shard',
+  quantum: 'mat_quantum_crystal',
+};
+
+// 突破需求表
+export const ASCENSION_REQUIREMENTS = [
+  { ascension: 0, maxLevel: 20, materialCount: 0, credits: 0 },
+  { ascension: 1, maxLevel: 30, materialCount: 3, credits: 5000 },
+  { ascension: 2, maxLevel: 40, materialCount: 5, credits: 10000 },
+  { ascension: 3, maxLevel: 50, materialCount: 8, credits: 20000 },
+  { ascension: 4, maxLevel: 60, materialCount: 12, credits: 50000 },
+  { ascension: 5, maxLevel: 70, materialCount: 20, credits: 100000 },
+];
+
+// 经验计算
+export function getExpNeeded(level: number): number {
+  if (level <= 20) {
+    return Math.floor(100 * Math.pow(level, 1.5));
+  }
+  return Math.floor(100 * Math.pow(20, 1.5) * Math.pow(20, level - 20));
+}
+
+// 角色属性成长计算
+export function calcCharacterStats(base: CharacterConfig, level: number, ascension: number) {
+  return {
+    hp: Math.floor(base.maxHp * (1 + 0.08 * (level - 1) + 0.15 * ascension)),
+    atk: Math.floor(base.atk * (1 + 0.06 * (level - 1) + 0.12 * ascension)),
+    speed: Math.floor(base.speed * (1 + 0.02 * (level - 1))),
+  };
+}
+
+// 获取角色当前等级上限
+export function getMaxLevel(ascension: number): number {
+  return ASCENSION_REQUIREMENTS[ascension]?.maxLevel ?? 20;
+}
