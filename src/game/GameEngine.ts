@@ -43,7 +43,7 @@ import type {
   StageWaveDef,
 } from './types';
 import { VfxManager } from './VfxManager';
-import { PixiFxLayer, type PaletteName } from './fx/PixiFxLayer';
+import { PixelFxManager, PALETTES, GROUND_EFFECT_IDS, type PaletteName } from './fx/PixelFxManager';
 import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
 import { calcRelicTotalStats } from './relic/types';
 import { SPAWN_MIN_GAP, SPAWN_PADDING, calcCharacterStats } from './constants';
@@ -113,7 +113,7 @@ export class GameEngine {
   private debugBoundsGfx = new Graphics();
   private background: BackgroundRenderer | null = null;
   private vfx: VfxManager | null = null;
-  private fxLayer: PixiFxLayer | null = null;
+  private fxLayer: PixelFxManager | null = null;
 
   private player: PlayerEntity | null = null;
   private enemies: EnemyEntity[] = [];
@@ -246,35 +246,64 @@ export class GameEngine {
     this.groundEffectLayer.zIndex = 5;
     this.worldContainer.addChild(this.groundEffectLayer);
 
+    // 2.5D 纵深：entityLayer 内部按 groundY(=worldY) 排序，特效则直接挂在
+    // worldContainer 上以同一个 groundY 系排序；两者通过 shared zIndex 空间对齐。
     this.entityLayer.sortableChildren = true;
-    this.entityLayer.zIndex = 10;
+    // entityLayer 自身不参与 worldContainer 的排序竞争（zIndex 固定为实体基准）
+    this.entityLayer.zIndex = 0;
     this.worldContainer.sortableChildren = true;
+    // 地形/背景固定在最底层
     this.worldContainer.addChild(this.entityLayer);
 
     this.vfx = new VfxManager();
     this.vfx.container.zIndex = 20;
     this.worldContainer.addChild(this.vfx.container);
 
-    this.fxLayer = new PixiFxLayer();
+    // pixelfx 特效管理器：zIndex = groundY ± 0.1，与实体在同一容器内参与纵深排序
+    // 必须挂在 entityLayer（而非 worldContainer），否则整层永远压在或垫在所有实体之下
+    this.fxLayer = new PixelFxManager();
+    this.fxLayer.attach(this.entityLayer);
 
     // dev 自检钩子：__fxDebug() 返回特效层状态，__fxSpawn() 手动触发一个特效
     if (typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>).__fxDebug = () => {
         const snap = this.fxLayer?.debugSnapshot();
+        // 实体与特效的 zIndex 交错情况：按渲染顺序列出，用于验证 2.5D 纵深排序
+        const renderOrder = this.entityLayer.children
+          .filter((c) => typeof c.zIndex === 'number')
+          .map((c) => ({ z: Math.round(c.zIndex * 10) / 10, kind: c.label || c.constructor.name }))
+          .sort((a, b) => a.z - b.z);
         return {
           ...snap,
           playerX: this.player ? Math.round(this.player.worldX) : null,
+          playerY: this.player ? Math.round(this.player.worldY) : null,
+          playerZIndex: this.player ? this.player.container.zIndex : null,
+          playerLabel: this.player ? this.player.container.label : null,
+          entityLayerSortable: this.entityLayer.sortableChildren,
+          entityLayerChildCount: this.entityLayer.children.length,
+          enemyYs: this.enemies.filter((e) => e.isAlive()).map((e) => Math.round(e.worldY)),
           waveIndex: this.waveIndex,
           waveCleared: this.waveCleared,
           enemies: this.enemies.filter((e) => e.isAlive()).length,
+          renderOrder,
         };
       };
       (window as unknown as Record<string, unknown>).__fxSpawn = (id = 'impacts/hit-spark', px?: number, py?: number) => {
         const x = px ?? (this.player ? this.player.worldX : 300);
         const y = py ?? (this.player ? this.player.worldY - 40 : 260);
+        const groundY = this.player ? this.player.worldY : y;
         return this.fxLayer
-          ?.spawn({ effectId: id, x, y, palette: 'ice', layer: 'front' }, this.worldContainer)
-          .then((s) => (s ? `spawned ${id} at ${x},${y}` : `FAILED ${id}`));
+          ?.spawn(
+            {
+              effectId: id,
+              x,
+              screenY: y,
+              groundY,
+              palette: PALETTES.ice,
+            },
+            this.entityLayer
+          )
+          .then((r) => (r ? `spawned ${id} at ${x},${y} groundY=${groundY}` : `FAILED ${id}`));
       };
     }
 
@@ -968,7 +997,9 @@ export class GameEngine {
     y: number,
     payload: AttackEventPayload,
     isCrit: boolean,
-    blocked: boolean
+    blocked: boolean,
+    /** 被命中实体的逻辑地面 Y（worldY）；用于 2.5D 纵深排序与贴地特效锚定 */
+    impactGroundY?: number
   ): void {
     if (!this.fxLayer) return;
 
@@ -1027,24 +1058,29 @@ export class GameEngine {
       palette = 'physical';
     }
 
-    const isGroundEffect = effectId === 'impacts/ground-slam' || effectId === 'melee/spin-slash';
+    const isGroundEffect = GROUND_EFFECT_IDS.has(effectId);
+    // 2.5D 纵深：groundY 用敌人/命中点的逻辑地面 Y，而不是屏幕 Y。
+    // 贴地特效直接锚到地面并压扁；命中类特效保持在命中点高度。
+    const groundY = Math.round(impactGroundY ?? this.player?.worldY ?? y);
+
     void this.fxLayer.spawn(
       {
         effectId,
         x,
         // 命中类特效的 origin 就是命中点本身（AUTHORING: point of impact）。
-        // 只有地面特效（ground-slam 等）才需要下移到脚下。
-        y: isGroundEffect ? y + Math.round((this.player?.hurtHeight ?? 78) * 0.45) : y,
-        palette,
+        // 只有贴地特效才需要下移到脚下。
+        screenY: isGroundEffect ? groundY : y,
+        groundY,
+        palette: PALETTES[palette],
         flip: (this.player?.worldX ?? 0) > x,
-        layer: 'front',
+        isGroundEffect,
         // 本作角色 hurtHeight=78，pixelfx 基准 38px，等比放大保持特效占比；
         // 命中火花用 0.65 权重避免盖住角色，技能/地面演出用满比
         actorHeight: this.player?.hurtHeight ?? 78,
         sizeWeight:
           effectId.startsWith('impacts/') || effectId.startsWith('melee/') ? 0.65 : 1.0,
       },
-      this.worldContainer
+      this.entityLayer
     );
   }
 
@@ -1542,7 +1578,7 @@ export class GameEngine {
     const impactX = (this.player.worldX + enemy.worldX) * 0.5;
     const impactY = enemy.worldY - enemy.worldZ - Math.round(enemy.hurtHeight * 0.55);
     this.vfx?.spawnHitSpark(impactX, impactY, cfg.vfxColor, isCrit || payload.hitstopTier === 'impact');
-    this.spawnPixelfxHit(impactX, impactY, payload, isCrit, result.blockedFront);
+    this.spawnPixelfxHit(impactX, impactY, payload, isCrit, result.blockedFront, enemy.worldY);
 
     if (result.blockedFront) {
       this.vfx?.spawnText(
