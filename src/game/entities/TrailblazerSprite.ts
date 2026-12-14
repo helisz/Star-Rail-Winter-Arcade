@@ -29,6 +29,8 @@ const FRAME_COUNT = 4;
 /** 帧数与众不同的动作（跳跃是 2x4 共 8 帧的完整循环） */
 const CLIP_FRAMES: Record<string, number> = {
   jump: 8,
+  airatk: 12,
+  dash: 8,
 };
 
 /** 各动作播放速率（帧/秒） */
@@ -45,6 +47,10 @@ const FPS: Record<string, number> = {
   hurt: 12,
   dead: 6,
   jump: 10,
+  airatk: 16,
+  airslam: 14,
+  launcher: 14,
+  dash: 16,
 };
 
 /** 循环播放的动作；其余为一次性播放（切换时从第 0 帧开始） */
@@ -77,6 +83,22 @@ const CLIP_GEOM: Record<
   // 否则共用一套缩放会让角色在起跳/落地时忽大忽小。
   // 数值来自切图时的实测 alpha 包围盒。
   jump: { bodyH: 951, footY: 999, perFrame: [855, 927, 927, 927, 943, 951, 871, 951] },
+  // 空中三连 3x4 共 12 帧：三行长挥/上挑/下砸，角色腾空姿态逐帧差异大
+  airatk: {
+    bodyH: 498,
+    footY: 560,
+    perFrame: [498, 451, 433, 447, 448, 442, 547, 511, 483, 419, 406, 452],
+  },
+  // 空中下砸 1x4
+  airslam: { bodyH: 808, footY: 983, perFrame: [808, 656, 624, 696] },
+  // 挑空 1x4
+  launcher: { bodyH: 960, footY: 983, perFrame: [672, 728, 960, 808] },
+  // 冲刺 + 冲刺攻击 2x4 共 8 帧
+  dash: {
+    bodyH: 408,
+    footY: 483,
+    perFrame: [408, 412, 384, 414, 412, 420, 420, 420],
+  },
 };
 
 const CLIP_NAMES = [
@@ -93,6 +115,10 @@ const CLIP_NAMES = [
   'dead',
   // 跳跃是 2x4 共 8 帧，帧数在 CLIP_FRAMES 里单独配
   'jump',
+  'airatk',
+  'airslam',
+  'launcher',
+  'dash',
 ] as const;
 export type ClipName = (typeof CLIP_NAMES)[number];
 
@@ -119,6 +145,8 @@ export class TrailblazerSprite {
   private clips: Record<string, ClipData>;
   private current: ClipName = 'idle';
   private elapsed = 0;
+  /** 上一帧 sync 使用的帧区间，供 clipDebug 还原真实播放位置 */
+  private lastRange: [number, number] | null = null;
   private ready = false;
 
   constructor() {
@@ -180,6 +208,18 @@ export class TrailblazerSprite {
     return this.elapsed;
   }
 
+  /** 调试：当前 clip 名与帧序号 */
+  public clipDebug(): { clip: string; idx: number; total: number; range: [number, number] } {
+    const data = this.clips[this.current];
+    const total = data ? data.textures.length : 0;
+    const fps = FPS[this.current] ?? 10;
+    const r: [number, number] = this.lastRange ?? [0, Math.max(0, total - 1)];
+    const span = r[1] - r[0] + 1;
+    const raw = Math.floor(this.elapsed * fps);
+    const idx = r[0] + Math.min(Math.max(0, span - 1), raw % Math.max(1, span));
+    return { clip: this.current, idx, total, range: r };
+  }
+
   /** 该动作一整套播完需要多少秒 */
   public getDuration(name: string): number {
     const fps = FPS[name] ?? 10;
@@ -198,18 +238,26 @@ export class TrailblazerSprite {
    * @param bobY      呼吸/起伏偏移（世界像素），正值向上
    * @param progress  可选：指定播放进度 0..1（终结技分两段时用）
    */
-  public sync(clip: string, dt: number, bobY: number, progress?: number): void {
+  public sync(
+    clip: string,
+    dt: number,
+    bobY: number,
+    progress?: number,
+    frameRange?: [number, number]
+  ): void {
     if (!this.ready) return;
 
     const name = (this.hasClip(clip) ? clip : 'idle') as ClipName;
     const data = this.clips[name];
-
     if (name !== this.current) {
       this.current = name;
       this.elapsed = 0;
       // 换动作时同步切换几何，否则攻击帧会按待机的 scale 渲染
       this.sprite.anchor.y = data.anchorY;
-      const s0 = data.frameScales?.[0] ?? data.scale;
+      // 首帧缩放要取区间起点那一帧，否则三连第二/三行会因为读到第 0 帧的
+      // bodyH 而缩放错位（三行 bodyH 差异可达 100px）
+      const firstIdx = frameRange ? frameRange[0] : 0;
+      const s0 = data.frameScales?.[firstIdx] ?? data.scale;
       this.sprite.scale.x = s0;
       this.sprite.scale.y = s0;
     }
@@ -219,15 +267,24 @@ export class TrailblazerSprite {
     const frames = data.textures;
     let idx: number;
 
+    // 帧区间：同一张图里有多段动作时（冲刺上排/冲刺攻击下排），
+    // 只在子区间内循环，不跨段。
+    const lo = frameRange ? frameRange[0] : 0;
+    const hi = frameRange ? frameRange[1] : frames.length - 1;
+    const span = hi - lo + 1;
+    this.lastRange = [lo, hi];
+
     if (progress !== undefined) {
       // 外部给定进度（终结技两段拼接）：直接映射到帧
-      idx = Math.min(frames.length - 1, Math.floor(progress * frames.length));
+      idx = lo + Math.min(span - 1, Math.floor(progress * span));
     } else {
       idx = Math.floor(this.elapsed * fps);
-      if (LOOPING.has(name)) {
-        idx %= frames.length;
-      } else if (idx >= frames.length) {
-        idx = frames.length - 1; // 一次性动作停在最后一帧
+      if (LOOPING.has(name) || frameRange) {
+        idx = lo + (idx % span);
+      } else if (idx >= span) {
+        idx = hi; // 一次性动作停在区间最后一帧
+      } else {
+        idx = lo + idx;
       }
     }
 

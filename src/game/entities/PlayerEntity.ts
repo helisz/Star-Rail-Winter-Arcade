@@ -372,6 +372,8 @@ export class PlayerEntity extends Entity25D {
   private hitTriggered = false;
   private launcherJumpCancelReady = false;
   private airSlamDiveActive = false;
+  /** 下砸已落地，正在播收招动画（这段时间状态保持 AIR_SLAM） */
+  private airSlamLanded = false;
 
   // 120ms 预输入缓冲（防止顿帧或收招吃键）
   private attackBufferTimer = 0;
@@ -507,8 +509,12 @@ export class PlayerEntity extends Entity25D {
     if (this.landSquashTimer > 0) this.landSquashTimer -= dt;
 
     // 120ms 预输入缓冲更新
-    if (input.justPressed.ATTACK) this.attackBufferTimer = 0.14;
-    else if (this.attackBufferTimer > 0) this.attackBufferTimer -= dt;
+    if (input.justPressed.ATTACK) {
+      // 空中连段的缓冲要比地面长：AIR_ATTACK_2 的 duration 是 0.32s，
+      // 而统一缓冲只有 0.14s，第二段还没播完按键就已过期，第三段永远接不上。
+      const airborne = this.worldZ > 1 || this.state.startsWith('AIR_');
+      this.attackBufferTimer = airborne ? 0.42 : 0.14;
+    } else if (this.attackBufferTimer > 0) this.attackBufferTimer -= dt;
 
     if (input.justPressed.JUMP) this.jumpBufferTimer = 0.14;
     else if (this.jumpBufferTimer > 0) this.jumpBufferTimer -= dt;
@@ -704,8 +710,13 @@ export class PlayerEntity extends Entity25D {
       callbacks.onSlamLand(slamSpec.payload);
       this.vx = 0;
       this.vy = 0;
-      this.state = 'IDLE';
+      // 不再立刻切 IDLE：之前这里是硬切，俯冲从高处 0.3s 内就落地，
+      // 4 帧的下砸动画永远只播到第 0 帧就被打断。改为落地进入「收招」
+      // 阶段——状态保持 AIR_SLAM，由 stateTimer 计时到 slamRecover 后
+      // 再退出，动画才有机会把压地/起身那几帧放完。
       this.stateTimer = 0;
+      this.state = 'AIR_SLAM';
+      this.airSlamLanded = true;
     }
 
     this.worldY = Math.max(WALK_MIN_Y, Math.min(WALK_MAX_Y, this.worldY));
@@ -844,6 +855,7 @@ export class PlayerEntity extends Entity25D {
     this.stateTimer = 0;
     this.hitTriggered = false;
     this.launcherJumpCancelReady = false;
+    this.airSlamLanded = false;
     if (next !== 'AIR_SLAM') {
       this.airSlamDiveActive = false;
     }
@@ -874,6 +886,18 @@ export class PlayerEntity extends Entity25D {
 
     this.vx *= 0.86;
     this.vy *= 0.86;
+
+    // 下砸落地后的收招：保持 AIR_SLAM 把 4 帧播完再退出，
+    // 否则落地即硬切 IDLE，压地与起身那几帧永远看不到。
+    if (attackState === 'AIR_SLAM' && this.airSlamLanded) {
+      const recover = spec.duration;
+      if (this.stateTimer >= recover) {
+        this.airSlamLanded = false;
+        this.state = 'IDLE';
+        this.stateTimer = 0;
+      }
+      return;
+    }
 
     // 挑空斩命中后允许 Jump Cancel（按 K 立即起跳追击空中连段！）
     if (
@@ -941,24 +965,25 @@ export class PlayerEntity extends Entity25D {
           callbacks.onPlaySfx('swing');
           return;
         }
-        if (attackState === 'AIR_ATTACK_1' && !this.isGrounded()) {
-          this.attackBufferTimer = 0;
-          this.startAttackState('AIR_ATTACK_2');
-          const nextSpec = getAttackSpec(this.characterId, 'AIR_ATTACK_2');
-          if (nextSpec.airStallVz) this.vz = Math.max(this.vz, nextSpec.airStallVz);
-          callbacks.onPlaySfx('swing');
-          return;
-        }
-        // 丹恒独有第 3 段空中连段
+        // 空中第三段：全角色可用。原先只有丹恒能接，因为丹恒的
+        // airStallVz 更高、滞空更久；开拓者 95→80 逐段递减，第二段结束时
+        // 人已经落地，!isGrounded() 恒为假，第三段永远用不出来。
+        // 现在素材给了 3x4 共 12 帧（三行正好对应三段），第二段改为把人
+        // 重新托高，保证第三段有滞空窗口。
         if (
-          attackState === 'AIR_ATTACK_2' &&
-          this.characterId === 'danheng' &&
+          (attackState === 'AIR_ATTACK_1' || attackState === 'AIR_ATTACK_2') &&
           !this.isGrounded()
         ) {
           this.attackBufferTimer = 0;
-          this.startAttackState('AIR_ATTACK_3');
-          const nextSpec = getAttackSpec(this.characterId, 'AIR_ATTACK_3');
-          if (nextSpec.airStallVz) this.vz = Math.max(this.vz, nextSpec.airStallVz);
+          const nextState = attackState === 'AIR_ATTACK_1' ? 'AIR_ATTACK_2' : 'AIR_ATTACK_3';
+          this.startAttackState(nextState);
+          const nextSpec = getAttackSpec(this.characterId, nextState);
+          if (nextSpec.airStallVz) {
+            // 至少托到能撑完下一段的滞空高度：vz 折算成秒约 2v/g，
+            // 这里直接取下一段基准值并留 15% 余量。
+            const need = (nextSpec.airStallVz ?? 80) * 1.15;
+            this.vz = Math.max(this.vz, need);
+          }
           callbacks.onPlaySfx('swing');
           return;
         }
@@ -1014,7 +1039,32 @@ export class PlayerEntity extends Entity25D {
         ? Math.round(Math.abs(Math.sin(this.animTime * 16)) * 2)
         : Math.round(Math.sin(this.animTime * 4) * 1 + 1);
 
-    skin.sync(clip, dt, bobY);
+    skin.sync(clip, dt, bobY, undefined, this.resolveFrameRange(clip));
+  }
+
+  /**
+   * 同一张图里塞了多段动作时，取当前状态该播的那一段帧区间。
+   *
+   * dash 图是 2x4：上排 0..3 冲刺、下排 4..7 冲刺攻击。
+   * airatk 图是 3x4：三行分别对应空中三连的第一、二、三段。
+   */
+  private resolveFrameRange(clip: string): [number, number] | undefined {
+    if (clip === 'dash') {
+      return this.state === 'DASH_ATTACK' ? [4, 7] : [0, 3];
+    }
+    if (clip === 'airatk') {
+      switch (this.state) {
+        case 'AIR_ATTACK_1':
+          return [0, 3];
+        case 'AIR_ATTACK_2':
+          return [4, 7];
+        case 'AIR_ATTACK_3':
+          return [8, 11];
+        default:
+          return [0, 3];
+      }
+    }
+    return undefined;
   }
 
   /**
@@ -1049,6 +1099,24 @@ export class PlayerEntity extends Entity25D {
         return 'hurt';
       case 'DEAD':
         return 'dead';
+      // 冲刺 / 冲刺攻击共用一张 2x4 图（上排冲刺、下排冲刺攻击）
+      case 'DASH':
+        return 'dash';
+      case 'DASH_ATTACK':
+        return 'dash';
+      // 挑空 1x4
+      case 'LAUNCHER':
+        return 'launcher';
+      // 空中三连共用一张 3x4 图；按连段序号取对应那一段帧区间
+      case 'AIR_ATTACK_1':
+        return 'airatk';
+      case 'AIR_ATTACK_2':
+        return 'airatk';
+      case 'AIR_ATTACK_3':
+        return 'airatk';
+      // 空中下砸 1x4
+      case 'AIR_SLAM':
+        return 'airslam';
       default:
         return null;
     }

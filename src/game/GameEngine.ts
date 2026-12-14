@@ -328,6 +328,15 @@ export class GameEngine {
             if (!p?.spriteSkin) return 'no-skin';
             return `${p.useSpriteSkin ? 'on' : 'off'}:${p.spriteSkin.hasClip('jump')}`;
           })(),
+          // 当前播放的 clip 与帧序号，用于验证新接入的动作真的在走帧
+          clipDebug: (() => {
+            const p = this.player as unknown as {
+              spriteSkin?: {
+                clipDebug?: () => { clip: string; idx: number; total: number } | null;
+              };
+            } | null;
+            return p?.spriteSkin?.clipDebug?.() ?? null;
+          })(),
           entityLayerSortable: this.entityLayer.sortableChildren,
           entityLayerChildCount: this.entityLayer.children.length,
           enemyYs: this.enemies.filter((e) => e.isAlive()).map((e) => Math.round(e.worldY)),
