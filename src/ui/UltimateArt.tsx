@@ -12,10 +12,14 @@ import type { CharacterId } from '../game/types';
  * 从屏幕底部外沿滑入，起止都完全在可见区之外，避免露出边缘。
  */
 
-const ULT_ART: Record<string, string> = {
+// 用 Partial<Record<CharacterId, string>> 约束：键名写错会直接编译报错，
+// 而不是运行时静默回退成开拓者的图
+const ULT_ART: Partial<Record<CharacterId, string>> = {
   trailblazer: 'sprites/ult/trailblazer.png',
   danheng: 'sprites/ult/danheng.png',
-  march7: 'sprites/ult/march7.png',
+  // 角色 ID 在 CharacterId 里是 march7th，早先这里写成 march7 查不到，
+  // 会走 ?? 回退成开拓者的图（按 3 放三月七大招却显示开拓者立绘的根因）
+  march7th: 'sprites/ult/march7.png',
 };
 
 const ENTER_MS = 200;
@@ -25,7 +29,7 @@ const EXIT_MS = 200;
 type Phase = 'enter' | 'hold' | 'exit';
 
 interface UltimateArtProps {
-  characterId: CharacterId | string;
+  characterId: CharacterId;
   /** 每次施放递增，用于强制重播进场动画 */
   seq: number;
 }
