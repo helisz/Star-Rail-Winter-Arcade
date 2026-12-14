@@ -45,6 +45,7 @@ import type {
 } from './types';
 import { VfxManager } from './VfxManager';
 import { PixelFxManager, PALETTES, GROUND_EFFECT_IDS, type PaletteName } from './fx/PixelFxManager';
+import { BatSlamFx } from './fx/BatSlamFx';
 import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
 import { calcRelicTotalStats } from './relic/types';
 import {
@@ -122,6 +123,8 @@ export class GameEngine {
   private background: BackgroundRenderer | null = null;
   private vfx: VfxManager | null = null;
   private fxLayer: PixelFxManager | null = null;
+  /** 金色球棒砸地演出（开拓者终结技） */
+  private batSlam: BatSlamFx | null = null;
 
   private player: PlayerEntity | null = null;
   private enemies: EnemyEntity[] = [];
@@ -286,6 +289,11 @@ export class GameEngine {
     this.fxLayer = new PixelFxManager();
     this.fxLayer.attach(this.entityLayer);
 
+    // 金色球棒砸地演出（开拓者终结技）：直接挂在 entityLayer 上，
+    // 这样才能和实体一起参与 2.5D 纵深排序（球棒要能挡住角色脚部）
+    this.batSlam = new BatSlamFx(this.entityLayer);
+    void this.batSlam.preload();
+
     // dev 自检钩子：__fxDebug() 返回特效层状态，__fxSpawn() 手动触发一个特效
     if (typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>).__fxDebug = () => {
@@ -302,6 +310,7 @@ export class GameEngine {
           playerZIndex: this.player ? this.player.container.zIndex : null,
           playerLabel: this.player ? this.player.container.label : null,
           playerState: this.player?.getState() ?? null,
+          batSlamCount: this.batSlam?.count ?? 0,
           entityLayerSortable: this.entityLayer.sortableChildren,
           entityLayerChildCount: this.entityLayer.children.length,
           enemyYs: this.enemies.filter((e) => e.isAlive()).map((e) => Math.round(e.worldY)),
@@ -838,6 +847,22 @@ export class GameEngine {
     // 特效与火星粒子在顿帧期间保持实时飞散（rawDt），强化视觉爆发力
     this.vfx?.update(rawDt);
     this.fxLayer?.update(rawDt);
+    // 金色球棒：砸地瞬间在落点炸开一团爆炸并震屏
+    this.batSlam?.update(rawDt, (x, y, facing) => {
+      this.triggerCameraShake(10, 7);
+      void this.fxLayer?.spawn({
+        effectId: 'explosions/dirt-explosion',
+        x,
+        screenY: y,
+        groundY: y,
+        palette: PALETTES.fire,
+        flip: facing < 0,
+        isGroundEffect: true,
+        // 角色 78px vs pixelfx 基准 38px，再放大一点让爆炸够震撼
+        actorHeight: 78,
+        scale: 1.6,
+      });
+    });
 
     const showHitboxes = store.devFlags.showHitboxes;
     this.player?.syncVisualTransform(showHitboxes);
@@ -1297,7 +1322,14 @@ export class GameEngine {
       } else if (cfg.id === 'march7th') {
         this.vfx?.spawnSkyRain(player.worldX + player.facing * 60, 0x7dd3fc, 16);
       } else {
-        this.vfx?.spawnSlamImpact(player.worldX + player.facing * 45, player.worldY, cfg.vfxColor, 115);
+        // 开拓者：金色球棒从天而降砸地，落点炸开一团爆炸
+        const hitX = player.worldX + player.facing * 45;
+        if (this.batSlam?.isReady()) {
+          this.batSlam.spawn(hitX, player.worldY, player.facing);
+        } else {
+          // 贴图没加载好时退回原来的冲击波，避免终结技变成空放
+          this.vfx?.spawnSlamImpact(hitX, player.worldY, cfg.vfxColor, 115);
+        }
       }
     } else {
       const isBig =

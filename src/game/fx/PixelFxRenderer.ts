@@ -136,8 +136,14 @@ export class PixelFxRenderer {
       sp.y = cfg.screenY;
 
       if (isGroundEffect) {
-        // 贴地：锚点收到 canvas 底边中点，Y 贴住地面
-        sp.anchor.set(0.5, 1);
+        // 贴地：让 meta.origin 指定的「爆点」落在地面线上，而不是贴图底边。
+        //
+        // pixelFX 每个特效的 origin.y 都不同（ground-slam 距底边 44px、
+        // zap-hit 56px、dirt-explosion 34px…），那正是作者设计的冲击点位置。
+        // 早先一律 anchor.set(0.5, 1) 把整张图底边压到地面线，等于把每个
+        // 特效的爆点都往下平移了 (h - oy) 个源像素，实测导致火焰从中段
+        // 冒出来、爆炸浮在半空。改用 oy/h 作 anchorY 后全部自动对齐。
+        sp.anchor.set(anchorPxX / w, oy / h);
         // 只有平铺型（环/阵/波）才纵向压扁；竖直型（火柱/落雷）保持等比，
         // 否则高大的特效会被压成一摊。
         sp.scale.set(scale, flatten ? scale * GROUND_PERSPECTIVE_SQUASH : scale);

@@ -31,6 +31,8 @@ const FX_LOADERS: Record<string, () => Promise<unknown>> = {
   'melee/spin-slash': () => import('pixelfx/fx/melee/spin-slash'),
   'arcane/mana-burst': () => import('pixelfx/fx/arcane/mana-burst'),
   'explosions/plasma-explosion': () => import('pixelfx/fx/explosions/plasma-explosion'),
+  'explosions/dirt-explosion': () => import('pixelfx/fx/explosions/dirt-explosion'),
+  'explosions/big-explosion': () => import('pixelfx/fx/explosions/big-explosion'),
   'status/frozen': () => import('pixelfx/fx/status/frozen'),
   'status/burning': () => import('pixelfx/fx/status/burning'),
   'status/poisoned': () => import('pixelfx/fx/status/poisoned'),

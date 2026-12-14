@@ -23,8 +23,13 @@ import { Container, Sprite, Texture, Assets } from 'pixi.js';
 
 const ANIM_DIR = 'sprites/player/anim';
 
-/** 每个动作的帧数（雪碧图每行列数） */
+/** 每个动作的帧数（默认雪碧图每行 4 列） */
 const FRAME_COUNT = 4;
+
+/** 帧数与众不同的动作（跳跃是 2x4 共 8 帧的完整循环） */
+const CLIP_FRAMES: Record<string, number> = {
+  jump: 8,
+};
 
 /** 各动作播放速率（帧/秒） */
 const FPS: Record<string, number> = {
@@ -39,6 +44,7 @@ const FPS: Record<string, number> = {
   ult2: 11,
   hurt: 12,
   dead: 6,
+  jump: 10,
 };
 
 /** 循环播放的动作；其余为一次性播放（切换时从第 0 帧开始） */
@@ -113,13 +119,14 @@ export class TrailblazerSprite {
   /** 预加载全部动作的帧纹理 */
   public async preload(): Promise<void> {
     const lists = await Promise.all(
-      CLIP_NAMES.map((name) =>
-        Promise.all(
-          Array.from({ length: FRAME_COUNT }, (_, i) =>
+      CLIP_NAMES.map((name) => {
+        const count = CLIP_FRAMES[name] ?? FRAME_COUNT;
+        return Promise.all(
+          Array.from({ length: count }, (_, i) =>
             Assets.load<Texture>(animUrl(`${name}_${i}.png`))
           )
-        )
-      )
+        );
+      })
     );
 
     CLIP_NAMES.forEach((name, i) => {
@@ -162,7 +169,8 @@ export class TrailblazerSprite {
   /** 该动作一整套播完需要多少秒 */
   public getDuration(name: string): number {
     const fps = FPS[name] ?? 10;
-    return FRAME_COUNT / fps;
+    const count = CLIP_FRAMES[name] ?? FRAME_COUNT;
+    return count / fps;
   }
 
   /**
