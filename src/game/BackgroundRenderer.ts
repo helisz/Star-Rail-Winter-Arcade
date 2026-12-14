@@ -98,8 +98,12 @@ export class BackgroundRenderer {
   /**
    * 异步加载三张位图并替换程序化图层。
    *
-   * 缩放策略：按世界高度（WORLD_HEIGHT=432）对齐，保证地面带落在正确高度。
-   * 缩放后宽度约 768px，小于世界宽 1920，因此每一层横向重复铺满。
+   * 缩放基准必须是 **BASE_HEIGHT(360)**，即逻辑视口高度，而不是 WORLD_HEIGHT(432)。
+   * 用 432 会得到 768×432，与世界坐标 576×360 比例不符（横 1.333 / 纵 1.2），
+   * 背景被非等比拉伸，和角色对不上。
+   *
+   * 用 360 后：2720×1530 → 640×360，与视口 576×360 横向差 11%，
+   * 靠横向平铺补足（接缝落在雪地/铁轨等重复结构上）。
    */
   private async loadBitmaps(): Promise<void> {
     const specs = this.IMAGE_LAYERS;
@@ -110,8 +114,8 @@ export class BackgroundRenderer {
         if (!texture) return null;
         const sp = new Sprite(texture);
         sp.texture.source.scaleMode = 'linear';
-        // 按世界高度缩放，而不是世界宽度
-        const scale = WORLD_HEIGHT / texture.height;
+        // 按逻辑视口高度等比缩放，保证与世界坐标同比例
+        const scale = BASE_HEIGHT / texture.height;
         sp.scale.set(scale);
         sp.anchor.set(0, 0);
         // 垂直方向：图片底部贴住世界底部，留出向上滚动的空间
