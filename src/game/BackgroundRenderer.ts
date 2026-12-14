@@ -71,12 +71,25 @@ export class BackgroundRenderer {
     mid: ImageLayerSpec;
     ground: ImageLayerSpec;
   } = {
-    far: { url: '/bg/bg1.webp', parallaxX: 0.22, parallaxY: 0.35 },
-    mid: { url: '/bg/bg2.webp', parallaxX: 0.58, parallaxY: 0.68 },
-    // 地板层：地面带从图片 ~45% 开始。缩放到世界高度后，
-    // 让图片底部对齐 WORLD_HEIGHT，地面带自然落在可行走区之上。
-    ground: { url: '/bg/bg3.webp', parallaxX: 1.0, parallaxY: 1.0 },
+    far: { url: this.assetUrl('bg1.webp'), parallaxX: 0.22, parallaxY: 0.35 },
+    mid: { url: this.assetUrl('bg2.webp'), parallaxX: 0.58, parallaxY: 0.68 },
+    // 地板层：地面带从图片 ~45% 开始。缩放到 BASE_HEIGHT(360) 后，
+    // 让图片底部对齐世界底部，地面带自然落在可行走区之上。
+    ground: { url: this.assetUrl('bg3.webp'), parallaxX: 1.0, parallaxY: 1.0 },
   };
+
+  /**
+   * 拼接 public 资源 URL。
+   *
+   * 不能硬编码 `/bg/bg1.webp`：vite 的 base 是 './'（相对路径），
+   * GitHub Pages 部署在 /Star-Rail-Winter-Arcade/ 子路径下，
+   * 绝对路径会打到域名根目录导致 404。
+   * import.meta.env.BASE_URL 在构建时被替换成正确的 base。
+   */
+  private assetUrl(file: string): string {
+    const base = import.meta.env.BASE_URL || './';
+    return `${base}bg/${file}`;
+  }
 
   constructor(worldWidth: number) {
     this.worldWidth = worldWidth;
