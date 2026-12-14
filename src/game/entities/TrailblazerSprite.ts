@@ -4,14 +4,19 @@
  * 每个动作一张雪碧图，均匀切格后进 public/sprites/player/anim/：
  *   待机/走路   2x4，格 512x1024  → idle_0..3 / move_0..3
  *   普攻三连    3x4，格 512x682   → attack1_0..3 / attack2_0..3 / attack3_0..3
+ *   战技+第二技 2x4，格 512x1024  → skill1_0..3 / skill2_0..3
+ *   终结技      2x4，格 512x1024  → ult1_0..3 / ult2_0..3
+ *   受击+倒地   2x4，格 512x1024  → hurt_0..3 / dead_0..3
  *
- * 关键约定：**两组图的格子高度不同**（1024 vs 682），角色本体在格子里的
- * 占比也不同（951px vs 640px）。若共用一个 scale，攻击时角色会瞬间缩水。
- * 因此每个动作按 **自身本体高度** 换算缩放，让渲染后本体恒为 78px；
- * 锚点则按 **自身脚底像素位置** 对齐，帧才能踩在地上。
+ * 关键约定：**各组图的格子高度不同**（1024 vs 682），角色本体在格子里的
+ * 占比也不同（887~989px vs 640px）。若共用一个 scale，切换动作时角色会
+ * 瞬间缩水或胀大。因此每个动作按 **自身本体高度** 换算缩放，让渲染后本体
+ * 恒为 78px；锚点则按 **自身脚底像素位置** 对齐，帧才能踩在地上。
  *
- * 未出图的动作（跳跃/技能/终结技/受击）由 PlayerEntity 隐藏本层，
- * 回退到程序化 Graphics 绘制。
+ * 终结技拆成 ult1 / ult2 两段（各 4 帧 = 蓄力砸地 / 砸地收招），
+ * 由 PlayerEntity 按 ultimate 的进度切段播放。
+ *
+ * 跳跃（JUMP）仍走程序化 Graphics 绘制 —— 用户明确保留原方案。
  */
 
 import { Container, Sprite, Texture, Assets } from 'pixi.js';
@@ -28,6 +33,12 @@ const FPS: Record<string, number> = {
   attack1: 14,
   attack2: 14,
   attack3: 14,
+  skill1: 14,
+  skill2: 12,
+  ult1: 11,
+  ult2: 11,
+  hurt: 12,
+  dead: 6,
 };
 
 /** 循环播放的动作；其余为一次性播放（切换时从第 0 帧开始） */
@@ -39,8 +50,7 @@ const LOOPING = new Set(['idle', 'move']);
  * bodyH：该组图里角色本体（头顶到脚底）的高度。
  * footY：脚底在格子里的 y 坐标（从顶部算）。
  *
- * 这两项从切图时实测得出：待机/走路 bodyH=951 footY=999，
- * 攻击 bodyH=640 footY=660（球棒挥出去占了下半格，本体更小）。
+ * 数值由 slice_rest.py 逐帧实测前景包围盒求出。
  */
 const CLIP_GEOM: Record<string, { bodyH: number; footY: number }> = {
   idle: { bodyH: 951, footY: 999 },
@@ -48,9 +58,27 @@ const CLIP_GEOM: Record<string, { bodyH: number; footY: number }> = {
   attack1: { bodyH: 640, footY: 660 },
   attack2: { bodyH: 640, footY: 660 },
   attack3: { bodyH: 640, footY: 660 },
+  skill1: { bodyH: 951, footY: 999 },
+  skill2: { bodyH: 951, footY: 999 },
+  ult1: { bodyH: 989, footY: 999 },
+  ult2: { bodyH: 962, footY: 1010 },
+  hurt: { bodyH: 936, footY: 1000 },
+  dead: { bodyH: 887, footY: 999 },
 };
 
-const CLIP_NAMES = ['idle', 'move', 'attack1', 'attack2', 'attack3'] as const;
+const CLIP_NAMES = [
+  'idle',
+  'move',
+  'attack1',
+  'attack2',
+  'attack3',
+  'skill1',
+  'skill2',
+  'ult1',
+  'ult2',
+  'hurt',
+  'dead',
+] as const;
 export type ClipName = (typeof CLIP_NAMES)[number];
 
 /** 角色渲染后的世界高度 */
@@ -126,18 +154,29 @@ export class TrailblazerSprite {
     return !!this.clips[name];
   }
 
+  /** 当前动作播完了几轮（一次性动作用它判断是否该结束） */
+  public getElapsed(): number {
+    return this.elapsed;
+  }
+
+  /** 该动作一整套播完需要多少秒 */
+  public getDuration(name: string): number {
+    const fps = FPS[name] ?? 10;
+    return FRAME_COUNT / fps;
+  }
+
   /**
    * 每帧同步。
    *
    * 切换到新动作时从第 0 帧开始重播（攻击段必须从起手帧播起），
    * 并切换该动作自己的 scale / anchor，保证本体大小与踩地一致。
    *
-   * @param clip   动作 id
-   * @param dt     本帧时间增量（秒）
-   * @param facing 朝向 1 / -1
-   * @param bobY   呼吸/起伏偏移（世界像素），正值向上
+   * @param clip      动作 id
+   * @param dt        本帧时间增量（秒）
+   * @param bobY      呼吸/起伏偏移（世界像素），正值向上
+   * @param progress  可选：指定播放进度 0..1（终结技分两段时用）
    */
-  public sync(clip: string, dt: number, bobY: number): void {
+  public sync(clip: string, dt: number, bobY: number, progress?: number): void {
     if (!this.ready) return;
 
     const name = (this.hasClip(clip) ? clip : 'idle') as ClipName;
@@ -153,12 +192,18 @@ export class TrailblazerSprite {
     this.elapsed += dt;
     const fps = FPS[name] ?? 10;
     const frames = data.textures;
-    let idx = Math.floor(this.elapsed * fps);
+    let idx: number;
 
-    if (LOOPING.has(name)) {
-      idx %= frames.length;
-    } else if (idx >= frames.length) {
-      idx = frames.length - 1; // 一次性动作停在最后一帧
+    if (progress !== undefined) {
+      // 外部给定进度（终结技两段拼接）：直接映射到帧
+      idx = Math.min(frames.length - 1, Math.floor(progress * frames.length));
+    } else {
+      idx = Math.floor(this.elapsed * fps);
+      if (LOOPING.has(name)) {
+        idx %= frames.length;
+      } else if (idx >= frames.length) {
+        idx = frames.length - 1; // 一次性动作停在最后一帧
+      }
     }
 
     this.sprite.texture = frames[idx];

@@ -94,5 +94,47 @@
         }
       ]
     }
+  },
+  "skill1": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 48,
+    "bottom": 999,
+    "bodyH": 951
+  },
+  "skill2": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 48,
+    "bottom": 999,
+    "bodyH": 951
+  },
+  "ult1": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 10,
+    "bottom": 999,
+    "bodyH": 989
+  },
+  "ult2": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 48,
+    "bottom": 1010,
+    "bodyH": 962
+  },
+  "hurt": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 64,
+    "bottom": 1000,
+    "bodyH": 936
+  },
+  "dead": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 112,
+    "bottom": 999,
+    "bodyH": 887
   }
 }

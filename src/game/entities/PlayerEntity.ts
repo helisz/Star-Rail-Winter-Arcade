@@ -107,6 +107,15 @@ type AttackStateKey =
   | 'ULTIMATE';
 
 /**
+ * 终结技雪碧图两段切换时刻（秒）。
+ *
+ * 图纸是 8 帧（2 行 × 4 列），但 ULTIMATE 状态的 spec.duration 是 0.72s，
+ * 一次性播 8 帧会太快。拆成 ult1（蓄力）/ ult2（砸地）各 4 帧，
+ * 在时长一半处切换，让每一段都有充足观赏时间。
+ */
+const ULT_SEGMENT_SPLIT = 0.36;
+
+/**
  * 按角色与动作状态生成完全差异化的《龙之皇冠》招式参数
  */
 function getAttackSpec(charId: CharacterId, state: AttackStateKey): AttackSpec {
@@ -1025,6 +1034,17 @@ export class PlayerEntity extends Entity25D {
         return 'attack2';
       case 'ATTACK_3':
         return 'attack3';
+      case 'SKILL_1':
+        return 'skill1';
+      case 'SKILL_2':
+        return 'skill2';
+      case 'ULTIMATE':
+        // 终结技 8 帧拆两段：前 4 帧蓄力砸地、后 4 帧砸地收招
+        return this.stateTimer < ULT_SEGMENT_SPLIT ? 'ult1' : 'ult2';
+      case 'HURT':
+        return 'hurt';
+      case 'DEAD':
+        return 'dead';
       default:
         return null;
     }

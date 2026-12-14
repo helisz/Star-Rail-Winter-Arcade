@@ -301,6 +301,7 @@ export class GameEngine {
           playerY: this.player ? Math.round(this.player.worldY) : null,
           playerZIndex: this.player ? this.player.container.zIndex : null,
           playerLabel: this.player ? this.player.container.label : null,
+          playerState: this.player?.getState() ?? null,
           entityLayerSortable: this.entityLayer.sortableChildren,
           entityLayerChildCount: this.entityLayer.children.length,
           enemyYs: this.enemies.filter((e) => e.isAlive()).map((e) => Math.round(e.worldY)),
