@@ -993,18 +993,41 @@ export class PlayerEntity extends Entity25D {
     const skin = this.spriteSkin;
     if (!skin) return;
 
-    // 只有待机/走路有帧图；其它状态隐藏贴图，交给程序化绘制
-    const covered = this.state === 'IDLE' || this.state === 'MOVE';
+    const clip = this.resolveClip();
+    // 没出帧图的状态隐藏贴图，交给程序化绘制
+    const covered = clip !== null && skin.hasClip(clip);
     skin.root.visible = covered;
     if (!covered) return;
 
-    const moving = this.state === 'MOVE' && Math.abs(this.vx) > 8;
-    // 待机呼吸起伏（与程序化绘制的 bob 一致）
-    const bobY = this.state === 'MOVE'
-      ? Math.round(Math.abs(Math.sin(this.animTime * 16)) * 2)
-      : Math.round(Math.sin(this.animTime * 4) * 1 + 1);
+    // 待机呼吸 / 走路起伏（与程序化绘制的 bob 一致）
+    const bobY =
+      this.state === 'MOVE'
+        ? Math.round(Math.abs(Math.sin(this.animTime * 16)) * 2)
+        : Math.round(Math.sin(this.animTime * 4) * 1 + 1);
 
-    skin.sync(this.state, dt, moving, this.facing, bobY);
+    skin.sync(clip, dt, this.facing, bobY);
+  }
+
+  /**
+   * 逻辑状态 → 雪碧图动作 id。
+   *
+   * 返回 null 表示该状态还没出帧图，回退程序化绘制。
+   */
+  private resolveClip(): string | null {
+    switch (this.state) {
+      case 'IDLE':
+        return 'idle';
+      case 'MOVE':
+        return Math.abs(this.vx) > 8 ? 'move' : 'idle';
+      case 'ATTACK_1':
+        return 'attack1';
+      case 'ATTACK_2':
+        return 'attack2';
+      case 'ATTACK_3':
+        return 'attack3';
+      default:
+        return null;
+    }
   }
 
   /** 完美闪避窗口的金色提示环（贴图皮肤下也要画） */
