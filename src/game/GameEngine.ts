@@ -478,12 +478,11 @@ export class GameEngine {
     }
   }
 
-  private computeLogicalWidth(_stageW: number, _stageH: number): number {
-    // 逻辑宽度写死 640x360 (16:9)，绝不随时容器尺寸变化。
-    // 早先按容器宽高比在 1.5~2.2 之间伸缩逻辑宽，等于改变「一屏有多少
-    // 世界宽度」，同一张背景在不同窗口下被横向拉伸/压缩。分辨率必须恒定，
-    // 缩放交给外层 CSS 等比 letterbox。
-    return BASE_WIDTH_16_9;
+  private computeLogicalWidth(stageW: number, stageH: number): number {
+    // 适配 4:3 ~ 21:9 横屏比例（480x360 ~ 840x360），与 #game-stage 1:1 对应避免拉伸变形
+    const safeH = stageH > 0 ? stageH : BASE_HEIGHT;
+    const aspect = Math.max(4 / 3, Math.min(21 / 9, stageW / safeH));
+    return Math.round(BASE_HEIGHT * aspect);
   }
 
   private initBattleFromStore(): void {

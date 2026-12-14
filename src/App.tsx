@@ -17,8 +17,9 @@ import { DesktopSkillBar, buildDefaultSkillSlots } from './ui/DesktopSkillBar';
 import { DevPanel } from './ui/DevPanel';
 import { FullscreenButton } from './ui/FullscreenButton';
 
-const STAGE_BASE_WIDTH = 640; // 与 BASE_WIDTH_16_9 一致，写死的逻辑分辨率
 const STAGE_BASE_HEIGHT = 360; // 与 BASE_HEIGHT 一致
+const MIN_STAGE_ASPECT = 4 / 3; // 最窄不小于 4:3（480x360）
+const MAX_STAGE_ASPECT = 21 / 9; // 最宽不超过 21:9（840x360）
 
 interface StageMetrics {
   stageW: number;
@@ -34,12 +35,11 @@ function computeStageMetrics(): StageMetrics {
   const availH = Math.round(vv?.height ?? window.innerHeight) || 540;
   const isPortrait = availH > availW;
 
-  // 舞台逻辑尺寸恒定 640x360，绝不随窗口宽高比变化。
-  // 曾按窗口比例把逻辑宽在 810~1188 之间伸缩，导致同一场景在不同窗口
-  // 下可见宽度不同，画面被横向拉伸或压缩。分辨率必须写死，只在外面套一层
-  // 等比 letterbox 缩放（scale 取 min），多余部分留黑边而不是拉伸。
-  const stageW = STAGE_BASE_WIDTH;
+  // 适配 4:3 ~ 21:9（含 16:9 与超宽全面屏）；宽于 21:9 或窄于 4:3 锁定边界并留纯黑黑边
+  const rawAspect = availW / Math.max(1, availH);
+  const clampedAspect = Math.max(MIN_STAGE_ASPECT, Math.min(MAX_STAGE_ASPECT, rawAspect));
   const stageH = STAGE_BASE_HEIGHT;
+  const stageW = Math.round(stageH * clampedAspect);
   const scale = Math.min(availW / stageW, availH / stageH);
 
   return { stageW, stageH, scale, isPortrait };
@@ -172,7 +172,11 @@ export function App() {
         {screen === 'BATTLE' && (
           <>
             <BattleHUD />
-            <TouchControls inputManager={engine?.inputManager ?? null} />
+            <TouchControls
+              inputManager={engine?.inputManager ?? null}
+              skill2Cooldown={skill2Cooldown}
+              skill2CooldownMax={skill2CooldownMax}
+            />
             {/* 桌面端（非触屏）技能栏：正方形横排 + 右下角粗体按键提示 */}
             {!isTouchDevice && (
               <DesktopSkillBar
