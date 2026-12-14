@@ -1005,7 +1005,7 @@ export class PlayerEntity extends Entity25D {
         ? Math.round(Math.abs(Math.sin(this.animTime * 16)) * 2)
         : Math.round(Math.sin(this.animTime * 4) * 1 + 1);
 
-    skin.sync(clip, dt, this.facing, bobY);
+    skin.sync(clip, dt, bobY);
   }
 
   /**

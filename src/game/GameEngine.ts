@@ -1240,9 +1240,10 @@ export class GameEngine {
         payload.kind === 'air3' ||
         payload.kind === 'dash_attack';
       const tilt = payload.kind === 'basic2' ? -0.35 : payload.kind === 'basic3' ? 0.35 : 0;
+      // 斩击弧线必须贴地。原先 -38 把弧心抬到角色腰高，视觉上像浮在身体中间。
       this.vfx?.spawnSlash(
         player.worldX + player.facing * payload.offsetX,
-        player.worldY - player.worldZ - 38,
+        player.worldY - player.worldZ,
         player.facing,
         cfg.vfxColor,
         isBig,

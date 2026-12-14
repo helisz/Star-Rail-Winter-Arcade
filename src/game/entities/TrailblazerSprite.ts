@@ -137,7 +137,7 @@ export class TrailblazerSprite {
    * @param facing 朝向 1 / -1
    * @param bobY   呼吸/起伏偏移（世界像素），正值向上
    */
-  public sync(clip: string, dt: number, facing: number, bobY: number): void {
+  public sync(clip: string, dt: number, bobY: number): void {
     if (!this.ready) return;
 
     const name = (this.hasClip(clip) ? clip : 'idle') as ClipName;
@@ -162,7 +162,9 @@ export class TrailblazerSprite {
     }
 
     this.sprite.texture = frames[idx];
-    this.sprite.scale.x = data.scale * facing;
+    // 朝向翻转由父层 bodyContainer.scale 统一处理（Entity25D:94）。
+    // 这里再乘一次 facing 会与父层互相抵消，导致向左走仍显示朝右的帧。
+    this.sprite.scale.x = data.scale;
     this.sprite.scale.y = data.scale;
     this.sprite.y = -bobY;
   }
