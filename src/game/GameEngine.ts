@@ -152,8 +152,12 @@ export class GameEngine {
   private isSystemPaused = false;
   private worldTimeScale = 1;
   private hitstopTimer = 0;
-  /** 终结技立绘剩余时长（秒）；>0 时镜头推近 */
+  /** 终结技立绘剩余时长（秒）；>0 时立绘在场 */
   private ultCutinTimer = 0;
+  /** 受击硬直期间按下的大招槽位，硬直结束后补放；-1 = 无待办 */
+  private pendingUltSlot = -1;
+  /** 待放大招的剩余排队时间（秒），超时则丢弃 */
+  private pendingUltTimer = 0;
   /** 镜头推近倍率，1 = 正常，大招期间平滑升到 2 */
   private cameraZoom = 1;
 
@@ -300,8 +304,7 @@ export class GameEngine {
     // dev 自检钩子：__fxDebug() 返回特效层状态，__fxSpawn() 手动触发一个特效
     if (typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>).__fxDebug = () => {
-        const snap = this.fxLayer?.debugSnapshot();
-        // 实体与特效的 zIndex 交错情况：按渲染顺序列出，用于验证 2.5D 纵深排序
+        const snap = this.fxLayer?.debugSnapshot();        // 实体与特效的 zIndex 交错情况：按渲染顺序列出，用于验证 2.5D 纵深排序
         const renderOrder = this.entityLayer.children
           .filter((c) => typeof c.zIndex === 'number')
           .map((c) => ({ z: Math.round(c.zIndex * 10) / 10, kind: c.label || c.constructor.name }))
@@ -359,6 +362,19 @@ export class GameEngine {
         for (const m of this.squad) m.energy = MAX_ENERGY;
         return this.squad.map((m) => ({ id: m.id, energy: m.energy }));
       };
+      // 测试用：强行进入受击硬直，用于验证「硬直期间按大招会排队补放」
+      (window as unknown as Record<string, unknown>).__forceHurt = (secs = 0.3) => {
+        if (!this.player) return 'no-player';
+        this.player.state = 'HURT';
+        // stateTimer 是私有字段，测试钩子直接写 0，让硬直从头计时
+        (this.player as unknown as { stateTimer: number }).stateTimer = 0;
+        void secs;
+        return 'ok';
+      };
+      (window as unknown as Record<string, unknown>).__pendingUlt = () => ({
+        slot: this.pendingUltSlot,
+        timer: Math.round(this.pendingUltTimer * 100) / 100,
+      });
       (window as unknown as Record<string, unknown>).__fxSpawn = (id = 'impacts/hit-spark', px?: number, py?: number) => {
         const x = px ?? (this.player ? this.player.worldX : 300);
         const y = py ?? (this.player ? this.player.worldY - 40 : 260);
@@ -758,6 +774,21 @@ export class GameEngine {
       }
     }
 
+    // 受击硬直期间排队的大招：硬直一结束就补放，超时则丢弃
+    if (this.pendingUltSlot >= 0) {
+      this.pendingUltTimer -= rawDt;
+      const st = this.player?.state;
+      if (st === 'HURT' && this.pendingUltTimer > 0) {
+        // 还在硬直，继续等
+      } else if (this.pendingUltTimer > 0 && st !== 'DEAD') {
+        const slot = this.pendingUltSlot;
+        this.pendingUltSlot = -1;
+        this.castUltimateBySlot(slot);
+      } else {
+        this.pendingUltSlot = -1;
+      }
+    }
+
     // 分层时间缩放：三阶顿帧
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= rawDt;
@@ -786,6 +817,15 @@ export class GameEngine {
 
     const input = this.inputManager.sample();
     this.handleSquadSwitching(input.justPressed.SWITCH_PREV, input.justPressed.SWITCH_NEXT);
+
+    // R 键释放当前操控角色的终结技。
+    // KeyR 在 InputManager 的 KEY_TO_ACTION 里早就映射成了 ULTIMATE，但引擎
+    // 从来没有读这个动作——按 R 实际上什么都不做，只有 HUD 按钮和 1/2/3
+    // 能用。这里把它接到当前槽位，与 HUD 按钮走同一条 castUltimateBySlot。
+    if (input.justPressed.ULTIMATE) {
+      this.castUltimateBySlot(this.activeSquadIdx);
+    }
+
     this.tickUltConfigRestore();
 
     if (this.trappedHand && !this.trappedHand.isAlive()) {
@@ -1033,7 +1073,16 @@ export class GameEngine {
   private castUltimateBySlot(slotIndex: number): void {
     if (!this.player) return;
     if (this.borrowedUltConfig) return; // 正在放别人的大招，忽略重复输入
-    if (this.player.state === 'DEAD' || this.player.state === 'HURT') return;
+
+    // 受击硬直或倒地时不能立刻起手。之前这里直接 return，玩家在被小怪
+    // 打一下的瞬间按 R 会完全没反应——不消耗能量、也没伤害，看起来像
+    // 按键坏了。改为记下这次输入，等状态恢复后自动补放。
+    if (this.player.state === 'DEAD') return;
+    if (this.player.state === 'HURT') {
+      this.pendingUltSlot = slotIndex;
+      this.pendingUltTimer = 0.6; // 最多等 0.6s 硬直结束
+      return;
+    }
 
     const member = this.squad[slotIndex];
     if (!member || !member.alive) return;
@@ -2457,7 +2506,10 @@ export class GameEngine {
     // 大招期间镜头推近到 2 倍。推近后一屏看到的世界宽度变成
     // viewportWidth / zoom，所以边界钳制必须同步收窄，否则视野右缘
     // 会翻过地图边界、露出背景之外的空洞。
-    const wantZoom = this.ultCutinTimer > 0 ? 2 : 1;
+    // 大招期间不再推近镜头：放大效果已移除，只保留震屏。
+    // 之前这里会把镜头拉到 2 倍，配合右侧特写做分屏；现在立绘铺满全屏，
+    // 放大只会让人物和特效一起变糊，且遮住画面信息。
+    const wantZoom = 1;
     this.cameraZoom += (wantZoom - this.cameraZoom) * 0.22;
 
     const viewW = this.viewportWidth / this.cameraZoom;
@@ -2470,11 +2522,9 @@ export class GameEngine {
       // 窄区域：摄像机锁死在区域中央，不跟随玩家
       clampedX = Math.max(minCamX, Math.min(maxCamX, minBoundX + (spanWidth - viewW) / 2));
     } else if (this.ultCutinTimer > 0) {
-      // 大招：把角色对到立绘左侧的透明窗口里。
-      // 三张原画抠掉品红后，中上区域有 40~49% 是纯透明列（字幕条从
-      // x≈14% 起但只在底部），角色压在 22% 处正好落在窗口中央，右侧
-      // 留给人物特写与特效，拼成一张完整的画。
-      const desiredCamX = this.player.worldX - viewW * 0.22;
+      // 大招：不放大、不推近，角色留在原构图位置。放大效果已按需求移除，
+      // 只保留震屏作为打击反馈。
+      const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
       clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
     } else {
       // 宽区域：跟随玩家，夹紧在区域内
