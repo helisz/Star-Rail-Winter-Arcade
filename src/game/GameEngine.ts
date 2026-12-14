@@ -37,6 +37,7 @@ import type {
   BattleItemId,
   BattleItemSlot,
   BossHudState,
+  CharacterConfig,
   CharacterId,
   SquadMemberState,
   StageConfig,
@@ -137,6 +138,10 @@ export class GameEngine {
   private renderScale = 1;
   private cameraX = 0;
   private cameraY = 24;
+  /** 瞬发队员大招时借用的 config，非空表示正在放大招，禁止再触发 */
+  private borrowedUltConfig: { restore: CharacterConfig } | null = null;
+  /** 待还原：大招状态退出后把 config 还回去 */
+  private pendingUltRestore: { restore: CharacterConfig } | null = null;
   private shakeFrames = 0;
   private shakeIntensity = 3;
 
@@ -207,6 +212,12 @@ export class GameEngine {
           if (this.trapEscapeProgress >= 100) {
             this.releaseFromTrap(true);
           }
+        }
+      },
+      (slotIndex) => {
+        const store = useGameUIStore.getState();
+        if (store.screen === 'BATTLE' && store.modal === 'NONE') {
+          this.castUltimateBySlot(slotIndex);
         }
       }
     );
@@ -734,6 +745,7 @@ export class GameEngine {
 
     const input = this.inputManager.sample();
     this.handleSquadSwitching(input.justPressed.SWITCH_PREV, input.justPressed.SWITCH_NEXT);
+    this.tickUltConfigRestore();
 
     if (this.trappedHand && !this.trappedHand.isAlive()) {
       this.releaseFromTrap(false);
@@ -935,26 +947,75 @@ export class GameEngine {
       store.clearPendingSwitch();
       const targetIdx = this.squad.findIndex((m) => m.id === req.id && m.alive);
       if (targetIdx !== -1) {
-        if (targetIdx !== this.activeSquadIdx) {
-          this.performSwitchToIndex(targetIdx);
-        }
+        // 开拓者固定上场：HUD 点击只用于触发大招，不再切换角色
         if (req.triggerUltimate && this.player) {
-          this.player.triggerUltimateImmediate(this.createPlayerCallbacks());
+          this.castUltimateBySlot(targetIdx);
         }
       }
       return;
     }
 
-    if (!switchPrev && !switchNext) return;
-    const step = switchNext ? 1 : -1;
-    const len = this.squad.length;
-    for (let offset = 1; offset < len; offset += 1) {
-      const candidate = (this.activeSquadIdx + step * offset + len) % len;
-      if (this.squad[candidate].alive) {
-        this.performSwitchToIndex(candidate);
-        break;
-      }
+    // Q/E 切人已停用。参数保留以免改动调用点。
+    void switchPrev;
+    void switchNext;
+  }
+
+  /**
+   * 瞬发队伍第 slotIndex 名角色的大招。
+   *
+   * 开拓者固定上场，所以不切角色 —— 只临时借用目标角色的 config，
+   * 让伤害属性、元素特效、台词都走对方那套，播完再还原。
+   * 外观（雪碧图/facing）不受影响，因为 characterId 没动。
+   */
+  private castUltimateBySlot(slotIndex: number): void {
+    if (!this.player) return;
+    if (this.borrowedUltConfig) return; // 正在放别人的大招，忽略重复输入
+    if (this.player.state === 'DEAD' || this.player.state === 'HURT') return;
+
+    const member = this.squad[slotIndex];
+    if (!member || !member.alive) return;
+
+    const store = useGameUIStore.getState();
+    const infinite = store.devFlags.infiniteResources;
+    if (!infinite && member.energy < MAX_ENERGY) return;
+
+    const ownConfig = this.player.config;
+    const targetConfig = CHARACTERS[member.id];
+    const savesOwnConfig = targetConfig !== ownConfig;
+
+    if (!infinite) member.energy = 0;
+    if (savesOwnConfig) {
+      this.borrowedUltConfig = { restore: ownConfig };
+      this.player.config = targetConfig;
     }
+
+    this.triggerUltimateCutin();
+
+    const started = this.player.triggerUltimateImmediate(this.createPlayerCallbacks());
+    if (!started) {
+      // 起手失败（例如已在大招中）：立刻还原，别让 config 残留
+      if (savesOwnConfig) {
+        this.player.config = ownConfig;
+        this.borrowedUltConfig = null;
+      }
+      if (!infinite) member.energy = MAX_ENERGY;
+      return;
+    }
+
+    if (savesOwnConfig) {
+      // 大招状态机结束时还原；下一帧起每帧检查
+      this.pendingUltRestore = { restore: ownConfig };
+    }
+  }
+
+  /** 大招借用的 config 还原（在 update 里检测状态退出） */
+  private tickUltConfigRestore(): void {
+    const pending = this.pendingUltRestore;
+    if (!pending) return;
+    if (this.player && this.player.state === 'ULTIMATE') return;
+    if (this.player) this.player.config = pending.restore;
+    this.pendingUltRestore = null;
+    this.borrowedUltConfig = null;
   }
 
   private performSwitchToIndex(nextIdx: number): void {

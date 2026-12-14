@@ -149,8 +149,10 @@ export function buildDefaultSkillSlots(): DesktopSkillSlot[] {
   ];
 }
 
-const CELL = 54; // 正方形技能格边长
-const GAP = 8;
+// 缩到原尺寸的 60%（54 → 32）。重算尺寸而非 CSS scale：
+// scale 会改变包围盒中心点，指针命中区与角标定位全都要跟着偏移。
+const CELL = 32;
+const GAP = 5;
 
 export function DesktopSkillBar({
   skills,
@@ -198,10 +200,11 @@ export function DesktopSkillBar({
                 height: CELL,
                 borderRadius: 8,
                 border: `2px solid ${onCooldown ? '#4a4f5a' : slot.borderColor}`,
-                background: `linear-gradient(160deg, ${slot.bgColor}F2, #161920F2)`,
+                // 内部半透明、边框保持实色
+                background: `linear-gradient(160deg, ${slot.bgColor}8C, rgba(22,25,32,0.55))`,
                 boxShadow: onCooldown
-                  ? 'inset 0 0 12px rgba(0,0,0,0.85)'
-                  : `inset 0 0 12px rgba(0,0,0,0.75), 0 3px 10px rgba(0,0,0,0.55), 0 0 14px ${slot.color}28`,
+                  ? 'inset 0 0 8px rgba(0,0,0,0.8)'
+                  : `inset 0 0 8px rgba(0,0,0,0.6), 0 2px 8px rgba(0,0,0,0.45), 0 0 10px ${slot.color}28`,
                 color: onCooldown ? '#5b6270' : slot.color,
                 filter: onCooldown ? 'grayscale(0.8)' : 'none',
               }}
@@ -223,14 +226,17 @@ export function DesktopSkillBar({
                 </div>
               )}
 
-              <span className="relative">{slot.icon}</span>
+              {/* 图标按格子缩小，角标字号保持原样 */}
+              <span className="relative" style={{ fontSize: 13 }}>
+                {slot.icon}
+              </span>
 
               {/* 冷却秒数 */}
               {cdSeconds > 0 && (
                 <span
                   className="absolute inset-0 flex items-center justify-center font-black"
                   style={{
-                    fontSize: 16,
+                    fontSize: 11,
                     color: '#F2D18B',
                     textShadow: '0 1px 3px rgba(0,0,0,0.95)',
                   }}
@@ -244,8 +250,8 @@ export function DesktopSkillBar({
                 <div
                   className="absolute flex items-center justify-center rounded-full font-bold"
                   style={{
-                    top: -5,
-                    left: -5,
+                    top: -6,
+                    left: -6,
                     width: 17,
                     height: 17,
                     fontSize: 11,

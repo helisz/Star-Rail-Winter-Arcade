@@ -128,6 +128,7 @@ export function BattleHUD() {
           data-testid="hud-left"
           className="pointer-events-auto w-[28%] shrink-0 flex flex-col gap-1"
         >
+          {/* 开拓者固定上场：只显示在场角色的头像血条，其余两员仅保留大招按钮 */}
           {activeSquad
             .slice()
             .sort((a, b) => {
@@ -139,7 +140,6 @@ export function BattleHUD() {
             .map((member, index) => {
               const cfg = CHARACTERS[member.id];
               const isActive = member.id === currentCharacter;
-              const isBench = index > 0;
               const hpPct = Math.max(0, Math.min(100, (member.hp / member.maxHp) * 100));
               const enPct = Math.max(0, Math.min(100, (member.energy / MAX_ENERGY) * 100));
               const ultReady = member.alive && member.energy >= MAX_ENERGY;
@@ -147,59 +147,66 @@ export function BattleHUD() {
             return (
               <div
                 key={member.id}
-                className={`flex items-center gap-1 ${isBench ? 'scale-75 origin-left' : ''}`}
+                className={`flex items-center gap-1 ${
+                  isActive ? '' : 'justify-end'
+                }`}
               >
-                {/* 角色卡片（头像 + 血条）85% 尺寸 */}
-                <button
-                  type="button"
-                  disabled={!member.alive}
-                  onClick={() => requestSwitchCharacter(member.id, false)}
-                  className={`flex items-center gap-1.5 p-1.5 cursor-pointer transition-all active:scale-95 flex-1 ${
-                    isActive ? 'bg-[#2A7B76]/30 ring-1 ring-[#48B8B0]' : 'bg-[#1b2029]/60'
-                  } ${!member.alive ? 'opacity-40 grayscale' : ''}`}
-                  style={{ borderRadius: 0 }}
-                >
-                  {/* 头像 85% */}
+                {/* 角色卡片：仅在场角色显示头像 + 血条 */}
+                {isActive && (
                   <div
-                    className="w-10 h-10 flex items-center justify-center text-sm font-bold text-white shrink-0"
-                    style={{ backgroundColor: cfg.hexPrimary, borderRadius: 0 }}
+                    className={`flex items-center gap-1.5 p-1.5 flex-1 ${
+                      isActive ? 'bg-[#2A7B76]/30 ring-1 ring-[#48B8B0]' : 'bg-[#1b2029]/60'
+                    } ${!member.alive ? 'opacity-40 grayscale' : ''}`}
+                    style={{ borderRadius: 0 }}
                   >
-                    {member.name.slice(0, 1)}
-                  </div>
+                    {/* 头像 */}
+                    <div
+                      className="w-10 h-10 flex items-center justify-center text-sm font-bold text-white shrink-0"
+                      style={{ backgroundColor: cfg.hexPrimary, borderRadius: 0 }}
+                    >
+                      {member.name.slice(0, 1)}
+                    </div>
 
-                  {/* 血条 + 能量条 85% */}
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[10px] font-bold text-white truncate mb-0.5 text-left">
-                      {member.name}
-                    </div>
-                    <div className="h-3 w-full bg-[#0a0d12] overflow-hidden mb-0.5" style={{ borderRadius: 0 }}>
-                      <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
-                        style={{ width: `${hpPct}%` }}
-                      />
-                    </div>
-                    <div className="h-2 w-full bg-[#0a0d12] overflow-hidden" style={{ borderRadius: 0 }}>
-                      <div
-                        className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] transition-all"
-                        style={{ width: `${enPct}%` }}
-                      />
+                    {/* 血条 + 能量条 */}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[10px] font-bold text-white truncate mb-0.5 text-left">
+                        {member.name}
+                      </div>
+                      <div className="h-3 w-full bg-[#0a0d12] overflow-hidden mb-0.5" style={{ borderRadius: 0 }}>
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
+                          style={{ width: `${hpPct}%` }}
+                        />
+                      </div>
+                      <div className="h-2 w-full bg-[#0a0d12] overflow-hidden" style={{ borderRadius: 0 }}>
+                        <div
+                          className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] transition-all"
+                          style={{ width: `${enPct}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </button>
+                )}
 
-                {/* 大招按钮（圆形，贴在血条右侧） */}
+                {/* 大招按钮（常驻，标注所属角色与对应数字键） */}
                 <button
                   type="button"
                   disabled={!ultReady}
                   onClick={() => requestSwitchCharacter(member.id, true)}
-                  className={`w-9 h-9 rounded-full flex flex-col items-center justify-center text-[9px] font-bold cursor-pointer transition-all active:scale-90 shrink-0 ml-1 ${
+                  title={`${member.name} 终结技 (${index + 1})`}
+                  className={`relative w-9 h-9 rounded-full flex flex-col items-center justify-center text-[9px] font-bold cursor-pointer transition-all active:scale-90 shrink-0 ${
                     ultReady
                       ? 'bg-[#C9A66B] text-black shadow-[0_0_12px_#F2D18B] animate-pulse'
                       : 'bg-[#1b2029]/60 text-slate-500'
                   } ${!member.alive ? 'opacity-30' : ''}`}
+                  style={ultReady ? undefined : { color: cfg.hexAccent }}
                 >
                   <span>{Math.round(enPct)}%</span>
-                  <span className="text-[7px]">大招</span>
+                  <span className="text-[7px]">{member.name.slice(0, 1)}·大招</span>
+                  {/* 数字键角标 */}
+                  <span className="absolute -bottom-1 -right-1 bg-[#1b2029] text-[8px] font-black text-[#F2D18B] px-1 border border-[#2A7B76]/60">
+                    {index + 1}
+                  </span>
                 </button>
               </div>
             );
@@ -380,7 +387,7 @@ export function BattleHUD() {
                   type="button"
                   disabled={slot.count <= 0}
                   onClick={() => requestUseBattleItem(slot.id)}
-                  title={`${cfg.name} (${idx + 1}): ${cfg.description}`}
+                  title={`${cfg.name} (${['Z', 'X', 'C'][idx] ?? idx + 1}): ${cfg.description}`}
                   className={`relative w-10 h-8 flex items-center justify-center cursor-pointer transition-all active:scale-90 border ${
                     slot.count <= 0 ? 'opacity-35 cursor-not-allowed border-slate-600' : 'hover:brightness-110 border-[#2A7B76]'
                   }`}
@@ -448,20 +455,16 @@ export function BattleHUD() {
         )}
       </div>
 
-      {/* 底部：键位提示（仅 PC 显示，mobile 隐藏） */}
+      {/* 底部：键位提示（仅 PC 显示，mobile 隐藏）
+          只列技能栏没画出来的操作，避免重复 */}
       {!window.matchMedia('(pointer: coarse)').matches && (
-        <div className="flex justify-center">
+        <div className="flex justify-start pl-2">
           <div className="flex items-center gap-2 text-[9px] text-slate-200/80 bg-[#161a22]/65 px-2 py-0.5 border border-[#2A7B76]/45">
             <span>WASD 移动</span>
-            <span>J 三连</span>
             <span>W+J 挑空</span>
-            <span>K 跳/空连</span>
             <span>空中S+J 下砸</span>
-            <span>L/S+L 战技</span>
-            <span>Shift 冲刺(+J)</span>
-            <span>U 第二技</span>
-            <span>R 终结技</span>
-            <span>Q/E 切人</span>
+            <span>1/2/3 三人大招</span>
+            <span>Z/X/C 道具</span>
           </div>
         </div>
       )}
