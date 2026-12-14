@@ -1014,7 +1014,6 @@ export class GameEngine {
     const targetConfig = CHARACTERS[member.id];
     const savesOwnConfig = targetConfig !== ownConfig;
 
-    if (!infinite) member.energy = 0;
     if (savesOwnConfig) {
       this.borrowedUltConfig = { restore: ownConfig };
       this.player.config = targetConfig;
@@ -1022,6 +1021,10 @@ export class GameEngine {
 
     this.triggerUltimateCutin();
 
+    // 顺序很关键：必须先 trigger 再扣能量。
+    // triggerUltimateImmediate 内部会用 canUseUltimate() 检查
+    // getActiveMember().energy >= MAX_ENERGY —— 如果在前面就把能量清零，
+    // 这个检查必然失败，大招根本开始不了（HUD 按钮点了没反应的根因）。
     const started = this.player.triggerUltimateImmediate(this.createPlayerCallbacks());
     if (!started) {
       // 起手失败（例如已在大招中）：立刻还原，别让 config 残留
@@ -1029,8 +1032,14 @@ export class GameEngine {
         this.player.config = ownConfig;
         this.borrowedUltConfig = null;
       }
-      if (!infinite) member.energy = MAX_ENERGY;
       return;
+    }
+
+    // 起手成功才扣能量。consum 回调扣的是 active member 的能量，
+    // 这里扣实际施放者（可能是后排角色），两者都要覆盖。
+    if (!infinite) {
+      member.energy = 0;
+      this.getActiveMember().energy = 0;
     }
 
     if (savesOwnConfig) {

@@ -1038,6 +1038,10 @@ export class PlayerEntity extends Entity25D {
         return 'skill1';
       case 'SKILL_2':
         return 'skill2';
+      case 'JUMP':
+        // 跳跃是 2x4 共 8 帧的完整循环（起跳→腾空→下落→蹲地→起身），
+        // 帧数在 CLIP_FRAMES 里单独配，不走默认的 4 帧
+        return 'jump';
       case 'ULTIMATE':
         // 终结技 8 帧拆两段：前 4 帧蓄力砸地、后 4 帧砸地收招
         return this.stateTimer < ULT_SEGMENT_SPLIT ? 'ult1' : 'ult2';
