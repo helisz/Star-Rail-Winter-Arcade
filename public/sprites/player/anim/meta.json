@@ -1,0 +1,140 @@
+{
+  "cellW": 512,
+  "cellH": 1024,
+  "rows": {
+    "idle": {
+      "w": 512,
+      "h": 1024,
+      "frames": [
+        {
+          "index": 0,
+          "file": "idle_0.png",
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
+        },
+        {
+          "index": 1,
+          "file": "idle_1.png",
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
+        },
+        {
+          "index": 2,
+          "file": "idle_2.png",
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
+        },
+        {
+          "index": 3,
+          "file": "idle_3.png",
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
+        }
+      ]
+    },
+    "move": {
+      "w": 512,
+      "h": 1024,
+      "frames": [
+        {
+          "index": 0,
+          "file": "move_0.png",
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
+        },
+        {
+          "index": 1,
+          "file": "move_1.png",
+          "fg": [
+            32,
+            49,
+            495,
+            991
+          ]
+        },
+        {
+          "index": 2,
+          "file": "move_2.png",
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
+        },
+        {
+          "index": 3,
+          "file": "move_3.png",
+          "fg": [
+            32,
+            49,
+            495,
+            991
+          ]
+        }
+      ]
+    }
+  },
+  "skill1": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 48,
+    "bottom": 999,
+    "bodyH": 951
+  },
+  "skill2": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 48,
+    "bottom": 999,
+    "bodyH": 951
+  },
+  "ult1": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 10,
+    "bottom": 999,
+    "bodyH": 989
+  },
+  "ult2": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 48,
+    "bottom": 1010,
+    "bodyH": 962
+  },
+  "hurt": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 64,
+    "bottom": 1000,
+    "bodyH": 936
+  },
+  "dead": {
+    "cellW": 512,
+    "cellH": 1024,
+    "top": 112,
+    "bottom": 999,
+    "bodyH": 887
+  }
+}

@@ -9,13 +9,15 @@ import {
   BENCH_HEAL_RATE_PER_SEC,
   CHARACTERS,
   GRAVITY,
-  GUARD_DAMAGE_REDUCTION,
   HIT_DEPTH_TOLERANCE,
+  PARRY_SP_REWARD,
   HITSTOP_HEAVY,
   HITSTOP_IMPACT,
   HITSTOP_LIGHT,
   INITIAL_SP,
+  BATCH_SPAWN_INTERVAL,
   MAX_CAMERA_Y,
+  MAX_CONCURRENT_BATCHES,
   MAX_ENERGY,
   MAX_SP,
   STAGES,
@@ -35,11 +37,27 @@ import type {
   BattleItemId,
   BattleItemSlot,
   BossHudState,
+  CharacterConfig,
   CharacterId,
   SquadMemberState,
   StageConfig,
+  StageWaveDef,
 } from './types';
 import { VfxManager } from './VfxManager';
+import { PixelFxManager, PALETTES, GROUND_EFFECT_IDS, type PaletteName } from './fx/PixelFxManager';
+import { BatSlamFx } from './fx/BatSlamFx';
+import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
+import { calcRelicTotalStats } from './relic/types';
+import {
+  SPAWN_MIN_GAP,
+  SPAWN_PADDING,
+  calcCharacterStats,
+  GROUND_LAYER_Z,
+  WORLD_VFX_Z,
+  DEBUG_LAYER_Z,
+} from './constants';
+import { calcTraceBonus } from './trace';
+import { validateStages } from './validateStages';
 
 interface Projectile {
   gfx: Graphics;
@@ -104,6 +122,9 @@ export class GameEngine {
   private debugBoundsGfx = new Graphics();
   private background: BackgroundRenderer | null = null;
   private vfx: VfxManager | null = null;
+  private fxLayer: PixelFxManager | null = null;
+  /** 金色球棒砸地演出（开拓者终结技） */
+  private batSlam: BatSlamFx | null = null;
 
   private player: PlayerEntity | null = null;
   private enemies: EnemyEntity[] = [];
@@ -117,8 +138,13 @@ export class GameEngine {
 
   // 舞台尺寸与双轴摄像机
   private viewportWidth = BASE_WIDTH_16_9;
+  private renderScale = 1;
   private cameraX = 0;
   private cameraY = 24;
+  /** 瞬发队员大招时借用的 config，非空表示正在放大招，禁止再触发 */
+  private borrowedUltConfig: { restore: CharacterConfig } | null = null;
+  /** 待还原：大招状态退出后把 config 还回去 */
+  private pendingUltRestore: { restore: CharacterConfig } | null = null;
   private shakeFrames = 0;
   private shakeIntensity = 3;
 
@@ -126,7 +152,14 @@ export class GameEngine {
   private isSystemPaused = false;
   private worldTimeScale = 1;
   private hitstopTimer = 0;
-  private ultFreezeTimer = 0;
+  /** 终结技立绘剩余时长（秒）；>0 时立绘在场 */
+  private ultCutinTimer = 0;
+  /** 受击硬直期间按下的大招槽位，硬直结束后补放；-1 = 无待办 */
+  private pendingUltSlot = -1;
+  /** 待放大招的剩余排队时间（秒），超时则丢弃 */
+  private pendingUltTimer = 0;
+  /** 镜头推近倍率，1 = 正常，大招期间平滑升到 2 */
+  private cameraZoom = 1;
 
   // 史瓦罗机械臂抓捕状态
   private trappedHand: EnemyEntity | null = null;
@@ -144,6 +177,11 @@ export class GameEngine {
   private waveIndex = 0;
   private waveSpawned = false;
   private waveCleared = false;
+  private currentBatchIndex = 0;
+  private spawnQueue: number[] = [];
+  private spawnCooldown = 0;
+  /** 已触发预告但尚未落地的敌人数（1 秒光效窗口），用于阻止 wave 提前判定完成 */
+  private pendingSpawnEffects = 0;
   private battleFinished = false;
 
   private combo = 0;
@@ -185,6 +223,12 @@ export class GameEngine {
             this.releaseFromTrap(true);
           }
         }
+      },
+      (slotIndex) => {
+        const store = useGameUIStore.getState();
+        if (store.screen === 'BATTLE' && store.modal === 'NONE') {
+          this.castUltimateBySlot(slotIndex);
+        }
       }
     );
   }
@@ -198,13 +242,19 @@ export class GameEngine {
     const initialW = this.computeLogicalWidth(stageW, stageH);
     this.viewportWidth = initialW;
 
+    // 逻辑高度固定 BASE_HEIGHT(360)；用宿主容器的实际像素高度决定渲染倍率，
+    // 把 canvas 缓冲放大到接近真实像素，避免 1.5~2.2x CSS 拉伸导致字和像素糊掉
+    const hostRect = host.getBoundingClientRect();
+    const containerPxH = hostRect.height > 0 ? hostRect.height : stageH;
+    this.renderScale = Math.max(1, Math.min(4, containerPxH / BASE_HEIGHT));
     await app.init({
       width: initialW,
       height: BASE_HEIGHT,
       backgroundColor: 0x161920,
       antialias: false,
       roundPixels: true,
-      resolution: 1,
+      resolution: this.renderScale,
+      autoDensity: true,
       powerPreference: 'high-performance',
     });
 
@@ -221,15 +271,139 @@ export class GameEngine {
     host.innerHTML = '';
     host.appendChild(canvas);
 
+    // 地面特效层：统一到 groundY 坐标空间。
+    // 原先写 zIndex = 5，与实体层的 248~376 不在同一尺度，靠"碰巧"排在下面。
+    // 现在给一个低于所有可行走 groundY 的固定值，语义明确：永远在地面之下。
+    this.groundEffectLayer.zIndex = GROUND_LAYER_Z;
     this.worldContainer.addChild(this.groundEffectLayer);
 
+    // 2.5D 纵深：entityLayer 内部按 groundY(=worldY) 排序，特效则直接挂在
+    // worldContainer 上以同一个 groundY 系排序；两者通过 shared zIndex 空间对齐。
     this.entityLayer.sortableChildren = true;
+    // entityLayer 自身不参与 worldContainer 的排序竞争（zIndex 固定为实体基准）
+    this.entityLayer.zIndex = 0;
+    this.worldContainer.sortableChildren = true;
+    // 地形/背景固定在最底层
     this.worldContainer.addChild(this.entityLayer);
 
     this.vfx = new VfxManager();
+    // 飘字/普通粒子：永远浮在所有地面实体之上（WALK_MAX_Y + 200）
+    this.vfx.container.zIndex = WORLD_VFX_Z;
     this.worldContainer.addChild(this.vfx.container);
 
-    this.debugBoundsGfx.zIndex = 9998;
+    // pixelfx 特效管理器：zIndex = groundY ± 0.1，与实体在同一容器内参与纵深排序
+    // 必须挂在 entityLayer（而非 worldContainer），否则整层永远压在或垫在所有实体之下
+    this.fxLayer = new PixelFxManager();
+    this.fxLayer.attach(this.entityLayer);
+
+    // 金色球棒砸地演出（开拓者终结技）：直接挂在 entityLayer 上，
+    // 这样才能和实体一起参与 2.5D 纵深排序（球棒要能挡住角色脚部）
+    this.batSlam = new BatSlamFx(this.entityLayer);
+    void this.batSlam.preload();
+
+    // dev 自检钩子：__fxDebug() 返回特效层状态，__fxSpawn() 手动触发一个特效
+    if (typeof window !== 'undefined') {
+      (window as unknown as Record<string, unknown>).__fxDebug = () => {
+        const snap = this.fxLayer?.debugSnapshot();        // 实体与特效的 zIndex 交错情况：按渲染顺序列出，用于验证 2.5D 纵深排序
+        const renderOrder = this.entityLayer.children
+          .filter((c) => typeof c.zIndex === 'number')
+          .map((c) => ({ z: Math.round(c.zIndex * 10) / 10, kind: c.label || c.constructor.name }))
+          .sort((a, b) => a.z - b.z);
+        return {
+          ...snap,
+          playerX: this.player ? Math.round(this.player.worldX) : null,
+          playerY: this.player ? Math.round(this.player.worldY) : null,
+          playerZIndex: this.player ? this.player.container.zIndex : null,
+          playerLabel: this.player ? this.player.container.label : null,
+          playerState: this.player?.getState() ?? null,
+          batSlamCount: this.batSlam?.count ?? 0,
+          cameraZoom: Math.round(this.cameraZoom * 100) / 100,
+          cameraX: Math.round(this.cameraX),
+          ultCutinTimer: Math.round(this.ultCutinTimer * 100) / 100,
+          hasJumpClip: (() => {
+            const p = this.player as unknown as {
+              spriteSkin?: { hasClip(n: string): boolean };
+              useSpriteSkin?: boolean;
+            } | null;
+            if (!p?.spriteSkin) return 'no-skin';
+            return `${p.useSpriteSkin ? 'on' : 'off'}:${p.spriteSkin.hasClip('jump')}`;
+          })(),
+          // 当前播放的 clip 与帧序号，用于验证新接入的动作真的在走帧
+          clipDebug: (() => {
+            const p = this.player as unknown as {
+              spriteSkin?: {
+                clipDebug?: () => { clip: string; idx: number; total: number } | null;
+              };
+            } | null;
+            return p?.spriteSkin?.clipDebug?.() ?? null;
+          })(),
+          entityLayerSortable: this.entityLayer.sortableChildren,
+          entityLayerChildCount: this.entityLayer.children.length,
+          enemyYs: this.enemies.filter((e) => e.isAlive()).map((e) => Math.round(e.worldY)),
+          waveIndex: this.waveIndex,
+          waveCleared: this.waveCleared,
+          enemies: this.enemies.filter((e) => e.isAlive()).length,
+          renderOrder,
+        };
+      };
+      (window as unknown as Record<string, unknown>).__bgDebug = () => this.background?.debugInfo() ?? null;
+      // skill2 冷却探针
+      (window as unknown as Record<string, unknown>).__skill2Debug = () =>
+        this.player
+          ? {
+              cd: Number(this.player.getSkill2Cooldown().toFixed(2)),
+              max: this.player.getSkill2CooldownMax(),
+              ready: this.player.getSkill2Cooldown() <= 0,
+              shield: this.getActiveMember().shield,
+              state: this.player.getState(),
+              grounded: this.player.isGrounded(),
+              parry: Number(this.player.getParryTimer().toFixed(2)),
+            }
+          : null;
+      // 直连关卡（跳过菜单），仅 dev 下可用
+      (window as unknown as Record<string, unknown>).__gotoStage = (stageId: string) => {
+        const s = useGameUIStore.getState();
+        s.selectStage(stageId);
+        s.startBattle(stageId);
+      };
+      // 队伍能量探针：__fillEnergy() 全员充满，用于验证 1/2/3 瞬发大招
+      (window as unknown as Record<string, unknown>).__fillEnergy = () => {
+        for (const m of this.squad) m.energy = MAX_ENERGY;
+        return this.squad.map((m) => ({ id: m.id, energy: m.energy }));
+      };
+      // 测试用：强行进入受击硬直，用于验证「硬直期间按大招会排队补放」
+      (window as unknown as Record<string, unknown>).__forceHurt = (secs = 0.3) => {
+        if (!this.player) return 'no-player';
+        this.player.state = 'HURT';
+        // stateTimer 是私有字段，测试钩子直接写 0，让硬直从头计时
+        (this.player as unknown as { stateTimer: number }).stateTimer = 0;
+        void secs;
+        return 'ok';
+      };
+      (window as unknown as Record<string, unknown>).__pendingUlt = () => ({
+        slot: this.pendingUltSlot,
+        timer: Math.round(this.pendingUltTimer * 100) / 100,
+      });
+      (window as unknown as Record<string, unknown>).__fxSpawn = (id = 'impacts/hit-spark', px?: number, py?: number) => {
+        const x = px ?? (this.player ? this.player.worldX : 300);
+        const y = py ?? (this.player ? this.player.worldY - 40 : 260);
+        const groundY = this.player ? this.player.worldY : y;
+        return this.fxLayer
+          ?.spawn(
+            {
+              effectId: id,
+              x,
+              screenY: y,
+              groundY,
+              palette: PALETTES.ice,
+            },
+            this.entityLayer
+          )
+          .then((r) => (r ? `spawned ${id} at ${x},${y} groundY=${groundY}` : `FAILED ${id}`));
+      };
+    }
+
+    this.debugBoundsGfx.zIndex = DEBUG_LAYER_Z;
     this.worldContainer.addChild(this.debugBoundsGfx);
 
     this.projectilePool = new ObjectPool<Graphics>(
@@ -258,10 +432,18 @@ export class GameEngine {
   }
 
   public setStageSize(stageW: number, stageH: number): void {
+    // 逻辑分辨率恒定 640x360，这里只调「每逻辑像素占几个物理像素」，
+    // 保证高分屏不糊。世界可见范围不变，所以画面比例绝不改变。
     const nextLogicalW = this.computeLogicalWidth(stageW, stageH);
-    if (nextLogicalW === this.viewportWidth) return;
+    const nextScale = Math.max(
+      1,
+      Math.min(4, (stageH > 0 ? stageH : BASE_HEIGHT) / BASE_HEIGHT)
+    );
+    if (nextLogicalW === this.viewportWidth && nextScale === this.renderScale) return;
     this.viewportWidth = nextLogicalW;
+    this.renderScale = nextScale;
     if (this.app) {
+      this.app.renderer.resolution = nextScale;
       this.app.renderer.resize(nextLogicalW, BASE_HEIGHT);
       this.background?.setViewportWidth(nextLogicalW);
     }
@@ -277,15 +459,31 @@ export class GameEngine {
     }
   }
 
-  private computeLogicalWidth(stageW: number, stageH: number): number {
-    if (stageW <= 0 || stageH <= 0) return BASE_WIDTH_16_9;
-    const aspect = Math.min(2.2, Math.max(1.5, stageW / stageH));
-    return Math.round(BASE_HEIGHT * aspect);
+  private computeLogicalWidth(_stageW: number, _stageH: number): number {
+    // 逻辑宽度写死 640x360 (16:9)，绝不随时容器尺寸变化。
+    // 早先按容器宽高比在 1.5~2.2 之间伸缩逻辑宽，等于改变「一屏有多少
+    // 世界宽度」，同一张背景在不同窗口下被横向拉伸/压缩。分辨率必须恒定，
+    // 缩放交给外层 CSS 等比 letterbox。
+    return BASE_WIDTH_16_9;
   }
 
   private initBattleFromStore(): void {
     if (!this.app) return;
     const store = useGameUIStore.getState();
+
+    // dev 模式下校验关卡 wave 区域配置
+    if (store.devFlags.showHitboxes || window.location.search.includes('dev=1')) {
+      const errors = validateStages(STAGES);
+      if (errors.length > 0) {
+        console.error('[validateStages] 关卡配置错误：');
+        for (const e of errors) {
+          console.error(`  ${e.stageId} wave${e.waveIndex}: ${e.message}`);
+        }
+      } else {
+        console.info('[validateStages] 全部关卡 wave 区域配置通过校验');
+      }
+    }
+
     this.stage = STAGES.find((s) => s.id === store.selectedStageId) ?? STAGES[0];
 
     for (const e of this.enemies) {
@@ -308,7 +506,7 @@ export class GameEngine {
     if (this.background) {
       this.app.stage.removeChild(this.background.container);
     }
-    this.background = new BackgroundRenderer(this.stage.worldWidth);
+    this.background = new BackgroundRenderer(this.stage.worldWidth, this.stage.id);
     this.background.setViewportWidth(this.viewportWidth);
     this.app.stage.addChildAt(this.background.container, 0);
 
@@ -337,6 +535,8 @@ export class GameEngine {
     player.facing = 1;
     this.player = player;
     this.entityLayer.addChild(player.container);
+    // 异步启用开拓者贴图皮肤；失败时 PlayerEntity 内部静默回退程序化绘制
+    void player.enableSpriteSkin();
 
     this.cameraX = 0;
     this.cameraY = 32;
@@ -349,14 +549,19 @@ export class GameEngine {
     this.comboResetTimer = 0;
     this.battleElapsedSec = 0;
     this.hitstopTimer = 0;
-    this.ultFreezeTimer = 0;
+    this.ultCutinTimer = 0;
+    this.cameraZoom = 1;
     this.worldTimeScale = 1;
     this.trappedHand = null;
     this.trappedCharacterId = null;
     this.trapEscapeProgress = 0;
 
     store.setUltimateCutin(null);
-    this.spawnWave(0);
+    this.fxLayer?.clear();
+    // 对话期间不刷怪，等对话完成后再刷
+    if (!store.showDialogue) {
+      this.spawnWave(0);
+    }
     this.syncHudToStore(true);
     this.updateDebugGlobal();
   }
@@ -367,20 +572,20 @@ export class GameEngine {
     this.waveIndex = index;
     this.waveSpawned = true;
     this.waveCleared = false;
+    this.currentBatchIndex = 0;
+    this.spawnQueue = [];
+    this.spawnCooldown = 0;
+    this.pendingSpawnEffects = 0;
 
-    const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
-    for (const def of wave.enemies) {
-      const enemy = new EnemyEntity(
-        this.enemyIdCounter++,
-        def.type,
-        def.xOffset,
-        def.worldY,
-        levelScale
-      );
-      enemy.setGroundBounceCallback((bounced) => this.handleEnemyGroundBounce(bounced));
-      this.enemies.push(enemy);
-      this.entityLayer.addChild(enemy.container);
+    // 初始入队前 3 批（最多 3 批同时在場）
+    const initialBatches = Math.min(3, wave.batches.length);
+    for (let i = 0; i < initialBatches; i++) {
+      this.spawnQueue.push(i);
     }
+    this.currentBatchIndex = initialBatches - 1;
+
+    // 立即刷第 1 批，其余排队等待
+    this.flushSpawnQueue(wave);
 
     if (wave.crates) {
       for (const cDef of wave.crates) {
@@ -393,6 +598,117 @@ export class GameEngine {
     if (wave.isBossWave) {
       useGameUIStore.getState().pushCallout('WARNING · 强敌来袭', '#E65353');
     }
+  }
+
+  /** 从队列中按冷却时间逐批刷出 */
+  private flushSpawnQueue(wave: StageWaveDef): void {
+    if (this.spawnQueue.length === 0) return;
+    if (this.waveCleared) return;
+    if (this.spawnCooldown > 0) return;
+    // 场上存活批次数已达上限，等待
+    if (this.countAliveBatches() >= MAX_CONCURRENT_BATCHES) return;
+
+    const batchIndex = this.spawnQueue.shift()!;
+    this.spawnBatch(wave, batchIndex);
+    this.spawnCooldown = BATCH_SPAWN_INTERVAL;
+  }
+
+  /** 统计场上仍有存活敌人的批次数 */
+  private countAliveBatches(): number {
+    const alive = new Set<number>();
+    for (const e of this.enemies) {
+      if (e.isAlive() && e.waveIndex === this.waveIndex) alive.add(e.batchIndex);
+    }
+    return alive.size;
+  }
+
+  private spawnBatch(wave: StageWaveDef, batchIndex: number): void {
+    const batch = wave.batches[batchIndex];
+    if (!batch) return;
+
+    const levelScale = 1 + (this.stage.enemyLevel - 6) * 0.08;
+    // 同批敌人按序号均匀铺开，避免窄区域内重叠成一点
+    const usableWidth = wave.lockMaxX - wave.lockMinX - SPAWN_PADDING * 2;
+    const enemyCount = Math.max(1, batch.enemies.length);
+    const gap = Math.min(SPAWN_MIN_GAP, usableWidth / enemyCount);
+
+    for (let enemyIdx = 0; enemyIdx < batch.enemies.length; enemyIdx += 1) {
+      const def = batch.enemies[enemyIdx];
+      const spawnX = Math.max(
+        wave.lockMinX + SPAWN_PADDING,
+        Math.min(
+          wave.lockMinX + SPAWN_PADDING + gap * enemyIdx + gap / 2 + (def.xOffset - wave.lockMinX) * 0.15,
+          wave.lockMaxX - SPAWN_PADDING
+        )
+      );
+      const spawnY = Math.max(240, Math.min(def.worldY, 340)); // 限制在可行走区域
+
+      // 创建光效预告（1秒后刷怪）
+      this.createSpawnEffect(spawnX, spawnY, () => {
+        const enemy = new EnemyEntity(
+          this.enemyIdCounter++,
+          def.type,
+          spawnX,
+          spawnY,
+          levelScale,
+          batchIndex
+        );
+        enemy.waveIndex = this.waveIndex;
+        enemy.setGroundBounceCallback((bounced) => this.handleEnemyGroundBounce(bounced));
+        this.enemies.push(enemy);
+        this.entityLayer.addChild(enemy.container);
+      });
+    }
+
+    if (batch.isElite) {
+      useGameUIStore.getState().pushCallout('精英敌人出现！', '#F2D18B');
+    }
+  }
+
+  private createSpawnEffect(x: number, y: number, onComplete: () => void): void {
+    this.pendingSpawnEffects += 1;
+    // 创建光圈效果
+    const effect = new Container();
+    effect.x = x;
+    effect.y = y;
+
+    // 外圈光环
+    const ring = new Graphics();
+    ring.circle(0, 0, 30);
+    ring.stroke({ width: 3, color: 0x48B8B0, alpha: 0.8 });
+    effect.addChild(ring);
+
+    // 内圈填充
+    const fill = new Graphics();
+    fill.circle(0, 0, 25);
+    fill.fill({ color: 0x48B8B0, alpha: 0.3 });
+    effect.addChild(fill);
+
+    this.entityLayer.addChild(effect);
+
+    // 动画：缩放脉冲
+    let scale = 0.5;
+    let alpha = 0.3;
+    const animate = () => {
+      scale += 0.05;
+      alpha += 0.05;
+      if (scale >= 1.2) {
+        scale = 1.2;
+        alpha = 1;
+      }
+      effect.scale.set(scale);
+      effect.alpha = alpha;
+    };
+
+    // 1秒后移除效果并刷怪
+    const interval = setInterval(animate, 50);
+    setTimeout(() => {
+      clearInterval(interval);
+      this.entityLayer.removeChild(effect);
+      effect.destroy({ children: true });
+      onComplete();
+      this.pendingSpawnEffects = Math.max(0, this.pendingSpawnEffects - 1);
+    }, 1000);
   }
 
   private handleEnemyGroundBounce(enemy: EnemyEntity): void {
@@ -421,13 +737,18 @@ export class GameEngine {
     }
 
     this.isSystemPaused =
-      store.screen !== 'BATTLE' || store.modal !== 'NONE' || store.isPortraitBlocked;
+      store.screen !== 'BATTLE' || store.modal !== 'NONE' || store.isPortraitBlocked || store.showDialogue;
     if (this.isSystemPaused) {
       if (store.isPortraitBlocked) {
         this.inputManager.reset();
       }
       this.updateDebugGlobal();
       return;
+    }
+
+    // 对话刚结束，刷第一波怪
+    if (!store.showDialogue && !this.waveSpawned && this.waveIndex === 0) {
+      this.spawnWave(0);
     }
 
     if (store.pendingClearWaveSeq !== this.lastClearWaveSeq) {
@@ -452,14 +773,33 @@ export class GameEngine {
       this.useBattleItem(req.id);
     }
 
-    // 分层时间缩放：终结技全屏时停特写 (worldTimeScale = 0) 与三阶顿帧
-    if (this.ultFreezeTimer > 0) {
-      this.ultFreezeTimer -= rawDt;
-      this.worldTimeScale = 0;
-      if (this.ultFreezeTimer <= 0) {
+    // 终结技立绘生命周期：1.6s 后清除（0.2 进 + 1.2 停留 + 0.2 出）。
+    // 早先这里把 worldTimeScale 设为 0 冻结整个世界，导致镜头推近和球棒
+    // 砸地都动不了。现在只做计时，世界照常运行。
+    if (this.ultCutinTimer > 0) {
+      this.ultCutinTimer -= rawDt;
+      if (this.ultCutinTimer <= 0) {
         store.setUltimateCutin(null);
       }
-    } else if (this.hitstopTimer > 0) {
+    }
+
+    // 受击硬直期间排队的大招：硬直一结束就补放，超时则丢弃
+    if (this.pendingUltSlot >= 0) {
+      this.pendingUltTimer -= rawDt;
+      const st = this.player?.state;
+      if (st === 'HURT' && this.pendingUltTimer > 0) {
+        // 还在硬直，继续等
+      } else if (this.pendingUltTimer > 0 && st !== 'DEAD') {
+        const slot = this.pendingUltSlot;
+        this.pendingUltSlot = -1;
+        this.castUltimateBySlot(slot);
+      } else {
+        this.pendingUltSlot = -1;
+      }
+    }
+
+    // 分层时间缩放：三阶顿帧
+    if (this.hitstopTimer > 0) {
       this.hitstopTimer -= rawDt;
       this.worldTimeScale = 0.03;
     } else {
@@ -487,6 +827,16 @@ export class GameEngine {
     const input = this.inputManager.sample();
     this.handleSquadSwitching(input.justPressed.SWITCH_PREV, input.justPressed.SWITCH_NEXT);
 
+    // R 键释放当前操控角色的终结技。
+    // KeyR 在 InputManager 的 KEY_TO_ACTION 里早就映射成了 ULTIMATE，但引擎
+    // 从来没有读这个动作——按 R 实际上什么都不做，只有 HUD 按钮和 1/2/3
+    // 能用。这里把它接到当前槽位，与 HUD 按钮走同一条 castUltimateBySlot。
+    if (input.justPressed.ULTIMATE) {
+      this.castUltimateBySlot(this.activeSquadIdx);
+    }
+
+    this.tickUltConfigRestore();
+
     if (this.trappedHand && !this.trappedHand.isAlive()) {
       this.releaseFromTrap(false);
     }
@@ -509,12 +859,20 @@ export class GameEngine {
 
     const currentWave = this.stage.waves[this.waveIndex];
     const minBoundX = currentWave ? currentWave.lockMinX : 0;
-    const maxBoundX =
-      currentWave && !this.waveCleared
-        ? Math.max(currentWave.lockMaxX, currentWave.lockMinX + this.viewportWidth)
-        : this.stage.worldWidth;
+    // wave 未清完：严格锁在 lockMaxX
+    // wave 清完后：一路开放到下一波区域的右边界，玩家可以走过去触发
+    let maxBoundX = this.stage.worldWidth;
+    if (currentWave) {
+      if (!this.waveCleared) {
+        maxBoundX = currentWave.lockMaxX;
+      } else if (this.waveIndex < this.stage.waves.length - 1) {
+        const nextWave = this.stage.waves[this.waveIndex + 1];
+        maxBoundX = Math.min(this.stage.worldWidth, nextWave.lockMaxX);
+      }
+    }
 
-    const playerDt = this.ultFreezeTimer > 0 ? rawDt : worldDt;
+    // 大招期间玩家仍用真实 dt：立绘不再冻结世界，球棒砸地要正常播完
+    const playerDt = this.ultCutinTimer > 0 ? rawDt : worldDt;
     if (this.player && !isActiveCharTrapped) {
       this.player.update(playerDt, input, minBoundX, maxBoundX, this.createPlayerCallbacks());
     }
@@ -555,12 +913,32 @@ export class GameEngine {
     this.updateGroundZones(worldDt);
     this.updateHazards(worldDt);
     this.updateProjectiles(worldDt);
-    this.updateWaveProgression();
+    this.updateWaveProgression(worldDt);
 
-    this.updateCamera(minBoundX, maxBoundX);
+    // 摄像机始终以当前 wave 区域为界：清波后放开行走范围，但镜头不提前拉向下一个地图
+    const camMinX = currentWave ? currentWave.lockMinX : minBoundX;
+    const camMaxX = currentWave ? currentWave.lockMaxX : maxBoundX;
+    this.updateCamera(camMinX, camMaxX);
     this.background?.update(this.cameraX, this.cameraY, worldDt);
     // 特效与火星粒子在顿帧期间保持实时飞散（rawDt），强化视觉爆发力
     this.vfx?.update(rawDt);
+    this.fxLayer?.update(rawDt);
+    // 金色球棒：砸地瞬间在落点炸开一团爆炸并震屏
+    this.batSlam?.update(rawDt, (x, y, facing) => {
+      this.triggerCameraShake(10, 7);
+      void this.fxLayer?.spawn({
+        effectId: 'explosions/dirt-explosion',
+        x,
+        screenY: y,
+        groundY: y,
+        palette: PALETTES.fire,
+        flip: facing < 0,
+        isGroundEffect: true,
+        // 角色 78px vs pixelfx 基准 38px，再放大一点让爆炸够震撼
+        actorHeight: 78,
+        scale: 1.6,
+      });
+    });
 
     const showHitboxes = store.devFlags.showHitboxes;
     this.player?.syncVisualTransform(showHitboxes);
@@ -614,8 +992,11 @@ export class GameEngine {
   private triggerUltimateCutin(): void {
     if (!this.player) return;
     const cfg = this.player.config;
-    this.ultFreezeTimer = 0.65;
+    // 立绘靠 CSS 播完进出：0.2s 进 + 1.2s 停留 + 0.2s 出 = 1.6s。
+    // 不冻结世界，让镜头推进和球棒砸地与立绘同步进行。
+    this.ultCutinTimer = 1.6;
     this.triggerCameraShake(6, 4);
+    const prev = useGameUIStore.getState().ultimateCutin;
     useGameUIStore.getState().setUltimateCutin({
       characterId: cfg.id,
       characterName: cfg.name,
@@ -623,6 +1004,8 @@ export class GameEngine {
       quote: cfg.ultimateQuote,
       hexAccent: cfg.hexAccent,
       hexPrimary: cfg.hexPrimary,
+      // 递增，立绘组件据此重播进场动画
+      id: (prev?.id ?? 0) + 1,
     });
   }
 
@@ -676,26 +1059,93 @@ export class GameEngine {
       store.clearPendingSwitch();
       const targetIdx = this.squad.findIndex((m) => m.id === req.id && m.alive);
       if (targetIdx !== -1) {
-        if (targetIdx !== this.activeSquadIdx) {
-          this.performSwitchToIndex(targetIdx);
-        }
+        // 开拓者固定上场：HUD 点击只用于触发大招，不再切换角色
         if (req.triggerUltimate && this.player) {
-          this.player.triggerUltimateImmediate(this.createPlayerCallbacks());
+          this.castUltimateBySlot(targetIdx);
         }
       }
       return;
     }
 
-    if (!switchPrev && !switchNext) return;
-    const step = switchNext ? 1 : -1;
-    const len = this.squad.length;
-    for (let offset = 1; offset < len; offset += 1) {
-      const candidate = (this.activeSquadIdx + step * offset + len) % len;
-      if (this.squad[candidate].alive) {
-        this.performSwitchToIndex(candidate);
-        break;
-      }
+    // Q/E 切人已停用。参数保留以免改动调用点。
+    void switchPrev;
+    void switchNext;
+  }
+
+  /**
+   * 瞬发队伍第 slotIndex 名角色的大招。
+   *
+   * 开拓者固定上场，所以不切角色 —— 只临时借用目标角色的 config，
+   * 让伤害属性、元素特效、台词都走对方那套，播完再还原。
+   * 外观（雪碧图/facing）不受影响，因为 characterId 没动。
+   */
+  private castUltimateBySlot(slotIndex: number): void {
+    if (!this.player) return;
+    if (this.borrowedUltConfig) return; // 正在放别人的大招，忽略重复输入
+
+    // 受击硬直或倒地时不能立刻起手。之前这里直接 return，玩家在被小怪
+    // 打一下的瞬间按 R 会完全没反应——不消耗能量、也没伤害，看起来像
+    // 按键坏了。改为记下这次输入，等状态恢复后自动补放。
+    if (this.player.state === 'DEAD') return;
+    if (this.player.state === 'HURT') {
+      this.pendingUltSlot = slotIndex;
+      this.pendingUltTimer = 0.6; // 最多等 0.6s 硬直结束
+      return;
     }
+
+    const member = this.squad[slotIndex];
+    if (!member || !member.alive) return;
+
+    const store = useGameUIStore.getState();
+    const infinite = store.devFlags.infiniteResources;
+    if (!infinite && member.energy < MAX_ENERGY) return;
+
+    const ownConfig = this.player.config;
+    const targetConfig = CHARACTERS[member.id];
+    const savesOwnConfig = targetConfig !== ownConfig;
+
+    if (savesOwnConfig) {
+      this.borrowedUltConfig = { restore: ownConfig };
+      this.player.config = targetConfig;
+    }
+
+    this.triggerUltimateCutin();
+
+    // 顺序很关键：必须先 trigger 再扣能量。
+    // triggerUltimateImmediate 内部会用 canUseUltimate() 检查
+    // getActiveMember().energy >= MAX_ENERGY —— 如果在前面就把能量清零，
+    // 这个检查必然失败，大招根本开始不了（HUD 按钮点了没反应的根因）。
+    const started = this.player.triggerUltimateImmediate(this.createPlayerCallbacks());
+    if (!started) {
+      // 起手失败（例如已在大招中）：立刻还原，别让 config 残留
+      if (savesOwnConfig) {
+        this.player.config = ownConfig;
+        this.borrowedUltConfig = null;
+      }
+      return;
+    }
+
+    // 起手成功才扣能量。consum 回调扣的是 active member 的能量，
+    // 这里扣实际施放者（可能是后排角色），两者都要覆盖。
+    if (!infinite) {
+      member.energy = 0;
+      this.getActiveMember().energy = 0;
+    }
+
+    if (savesOwnConfig) {
+      // 大招状态机结束时还原；下一帧起每帧检查
+      this.pendingUltRestore = { restore: ownConfig };
+    }
+  }
+
+  /** 大招借用的 config 还原（在 update 里检测状态退出） */
+  private tickUltConfigRestore(): void {
+    const pending = this.pendingUltRestore;
+    if (!pending) return;
+    if (this.player && this.player.state === 'ULTIMATE') return;
+    if (this.player) this.player.config = pending.restore;
+    this.pendingUltRestore = null;
+    this.borrowedUltConfig = null;
   }
 
   private performSwitchToIndex(nextIdx: number): void {
@@ -765,6 +1215,127 @@ export class GameEngine {
     }
   }
 
+  /** 按攻击类型与属性选择 pixelfx 命中特效 */
+  private spawnPixelfxHit(
+    x: number,
+    y: number,
+    payload: AttackEventPayload,
+    isCrit: boolean,
+    blocked: boolean,
+    /** 被命中实体的逻辑地面 Y（worldY）；用于 2.5D 纵深排序与贴地特效锚定 */
+    impactGroundY?: number
+  ): void {
+    if (!this.fxLayer) return;
+
+    const cfg = this.player?.config;
+    const element = (cfg?.element ?? 'physical') as string;
+
+    let effectId: string;
+    let palette: PaletteName;
+
+    if (blocked) {
+      effectId = 'impacts/shield-block';
+      palette = 'shield';
+    } else if (isCrit) {
+      effectId = 'impacts/crit-hit';
+      palette = 'physical';
+    } else if (payload.kind === 'ultimate') {
+      // 终结技按属性走大特效
+      if (element === 'ice') {
+        effectId = 'ice/ice-shatter';
+        palette = 'ice';
+      } else if (element === 'fire') {
+        effectId = 'fire/flame-pillar';
+        palette = 'fire';
+      } else if (element === 'lightning') {
+        effectId = 'lightning/lightning-strike';
+        palette = 'shield';
+      } else if (element === 'quantum' || element === 'imaginary') {
+        effectId = 'explosions/plasma-explosion';
+        palette = 'quantum';
+      } else {
+        effectId = 'melee/spin-slash';
+        palette = 'physical';
+      }
+    } else if (payload.kind === 'skill1' || payload.kind === 'skill2') {
+      if (element === 'ice') {
+        effectId = 'ice/frost-nova';
+        palette = 'ice';
+      } else if (element === 'fire') {
+        effectId = 'fire/fire-ring';
+        palette = 'fire';
+      } else if (element === 'lightning') {
+        effectId = 'lightning/zap-hit';
+        palette = 'shield';
+      } else if (element === 'quantum' || element === 'imaginary') {
+        effectId = 'arcane/mana-burst';
+        palette = 'quantum';
+      } else {
+        effectId = 'melee/heavy-cleave';
+        palette = 'physical';
+      }
+    } else if (payload.kind === 'air_slam' || payload.kind === 'launcher') {
+      effectId = 'impacts/ground-slam';
+      palette = 'physical';
+    } else {
+      effectId = 'impacts/hit-spark';
+      palette = 'physical';
+    }
+
+    const isGroundEffect = GROUND_EFFECT_IDS.has(effectId);
+
+    // 2.5D 纵深：groundY 决定贴地特效落在哪个地面，以及 zIndex 排序基准。
+    //
+    // 分两种情况：
+    // - 命中类特效（hit-spark 等）：锚在**被命中者**脚下，打在谁身上就在谁身上。
+    // - 技能/AOE 类贴地特效（frost-nova、ice-shatter、flame-pillar…）：
+    //   是**释放者**的演出，必须锚在施法者脚下，否则远程放技能时
+    //   冰环会出现在敌人脚下，看起来像敌人放的。
+    //
+    // 三维锚点规则（2.5D 纵深）：
+    // - 命中类特效（hit-spark / crit-hit / shield-block / heavy-cleave…）：
+    //   应落在**被命中者脚下的地面**，横纵都用敌人位置。原先用施法者位置，
+    //   导致远程攻击时火花出现在自己脚下；纵坐标还会浮到胸口高度。
+    // - AOE/技能演出特效（frost-nova / flame-pillar / ice-shatter…）：
+    //   是**施法者**的演出，必须锚在施法者脚下，否则像敌人放的。
+    const HIT_EFFECT_IDS = new Set([
+      'impacts/hit-spark',
+      'impacts/crit-hit',
+      'impacts/shield-block',
+      'melee/heavy-cleave',
+      'lightning/zap-hit',
+      'arcane/mana-burst',
+    ]);
+    const isHitEffect = HIT_EFFECT_IDS.has(effectId);
+
+    const casterGroundY = this.player?.worldY ?? y;
+    // 命中类落到敌人脚底；其余贴地特效落到施法者脚底
+    const groundY = Math.round(
+      isHitEffect ? (impactGroundY ?? casterGroundY) : casterGroundY
+    );
+    // 命中类横向用命中点（敌人位置），技能类用施法者位置
+    const effectX = isHitEffect ? x : isGroundEffect ? Math.round(this.player?.worldX ?? x) : x;
+
+    void this.fxLayer.spawn(
+      {
+        effectId,
+        x: effectX,
+        // 所有贴地特效的 origin 都是地面线，不再用命中点高度
+        screenY: isGroundEffect ? groundY : y,
+        groundY,
+        palette: PALETTES[palette],
+        flip: (this.player?.worldX ?? 0) > effectX,
+        isGroundEffect,
+        // 本作角色 hurtHeight=78，pixelfx 基准 38px，等比放大保持特效占比；
+        // 命中火花用 0.65 权重避免盖住角色，技能/地面演出用满比
+        actorHeight: this.player?.hurtHeight ?? 78,
+        sizeWeight:
+          effectId.startsWith('impacts/') || effectId.startsWith('melee/') ? 0.65 : 1.0,
+      },
+      this.entityLayer
+    );
+  }
+
   private resolvePlayerHitFrame(payload: AttackEventPayload): void {
     if (!this.player) return;
     const player = this.player;
@@ -786,6 +1357,43 @@ export class GameEngine {
       if (this.trappedHand) this.releaseFromTrap(true);
       this.vfx?.spawnText(player.worldX, player.worldY - 94, '全队 +35% HP', '#34D399', 13);
       return;
+    }
+    // 姬子：熔火爆裂 - 范围火焰伤害
+    if (payload.kind === 'skill1' && cfg.id === 'himeko') {
+      this.vfx?.spawnSlamImpact(player.worldX + player.facing * 60, player.worldY, 0xFF6B35, 80);
+      // 范围伤害在下方统一处理
+    }
+    // 姬子：天基轨道炮 - 全屏火焰雨
+    if (payload.kind === 'ultimate' && cfg.id === 'himeko') {
+      this.vfx?.spawnSkyRain(player.worldX, 0xFF6B35, 20);
+      this.vfx?.spawnText(player.worldX, player.worldY - 94, '天基轨道炮！', '#FF6B35', 14);
+    }
+    // 瓦尔特：虚空黑洞 - 聚怪
+    if (payload.kind === 'skill1' && cfg.id === 'welt') {
+      const pullX = player.worldX + player.facing * 80;
+      for (const enemy of this.enemies) {
+        if (!enemy.isAlive()) continue;
+        const dx = pullX - enemy.worldX;
+        if (Math.abs(dx) < 200) {
+          enemy.worldX += dx * 0.3; // 向黑洞中心拉扯
+        }
+      }
+      this.vfx?.spawnSlamImpact(pullX, player.worldY, 0x9C27B0, 60);
+    }
+    // 瓦尔特：时空断裂 - 时停
+    if (payload.kind === 'ultimate' && cfg.id === 'welt') {
+      this.vfx?.spawnText(player.worldX, player.worldY - 94, '时空断裂！', '#9C27B0', 14);
+      // 时停效果：敌人减速
+      for (const enemy of this.enemies) {
+        if (enemy.isAlive()) {
+          enemy.slowTimer = Math.max(enemy.slowTimer, 2.0); // 2秒减速
+        }
+      }
+    }
+    // 希儿：蝶影纷飞 - 多段单体爆发
+    if (payload.kind === 'ultimate' && cfg.id === 'seele') {
+      this.vfx?.spawnSlash(player.worldX + player.facing * 50, player.worldY - 40, player.facing, 0xE91E63, true, 0);
+      this.vfx?.spawnText(player.worldX, player.worldY - 94, '蝶影纷飞！', '#E91E63', 14);
     }
 
     // 远程/特殊弹道派生（三月七冰箭系列、娜塔莎抛物线榴弹系列）
@@ -813,7 +1421,14 @@ export class GameEngine {
       } else if (cfg.id === 'march7th') {
         this.vfx?.spawnSkyRain(player.worldX + player.facing * 60, 0x7dd3fc, 16);
       } else {
-        this.vfx?.spawnSlamImpact(player.worldX + player.facing * 45, player.worldY, cfg.vfxColor, 115);
+        // 开拓者：金色球棒从天而降砸地，落点炸开一团爆炸
+        const hitX = player.worldX + player.facing * 45;
+        if (this.batSlam?.isReady()) {
+          this.batSlam.spawn(hitX, player.worldY, player.facing);
+        } else {
+          // 贴图没加载好时退回原来的冲击波，避免终结技变成空放
+          this.vfx?.spawnSlamImpact(hitX, player.worldY, cfg.vfxColor, 115);
+        }
       }
     } else {
       const isBig =
@@ -823,9 +1438,10 @@ export class GameEngine {
         payload.kind === 'air3' ||
         payload.kind === 'dash_attack';
       const tilt = payload.kind === 'basic2' ? -0.35 : payload.kind === 'basic3' ? 0.35 : 0;
+      // 斩击弧线必须贴地。原先 -38 把弧心抬到角色腰高，视觉上像浮在身体中间。
       this.vfx?.spawnSlash(
         player.worldX + player.facing * payload.offsetX,
-        player.worldY - player.worldZ - 38,
+        player.worldY - player.worldZ,
         player.facing,
         cfg.vfxColor,
         isBig,
@@ -1075,14 +1691,103 @@ export class GameEngine {
   private applyPlayerHitToEnemy(enemy: EnemyEntity, payload: AttackEventPayload): boolean {
     if (!this.player) return false;
     const cfg = this.player.config;
-    const isCrit = payload.isCritGuaranteed || Math.random() < 0.24;
+    const store = useGameUIStore.getState();
+    const saveData = store.saveData;
+
+    // 获取角色成长属性
+    let charLevel = 1;
+    let charAscension = 0;
+    if (saveData) {
+      const charSave = saveData.characters.find((c) => c.id === cfg.id);
+      if (charSave) {
+        charLevel = charSave.level;
+        charAscension = charSave.ascension;
+      }
+    }
+
+    // 计算成长后的基础属性
+    const grownStats = calcCharacterStats(cfg, charLevel, charAscension);
+
+    // 计算装备加成
+    let equipAtkBonus = 0;
+    let equipCritRateBonus = 0;
+    let equipCritDmgBonus = 0;
+
+    if (saveData) {
+      const charSave = saveData.characters.find((c) => c.id === cfg.id);
+      if (charSave) {
+        // 光锥加成
+        if (charSave.equippedLightCone) {
+          const lc = LIGHT_CONES[charSave.equippedLightCone];
+          const lcSave = saveData.inventory.lightCones.find((l) => l.id === charSave.equippedLightCone);
+          if (lc && lcSave) {
+            const stats = calcLightConeStats(lc, lcSave.level, lcSave.ascension);
+            equipAtkBonus += stats.atk;
+            // 光锥被动：暴击率/暴击伤害加成（简化处理）
+            if (lc.id === 'lc_4star_silence') equipCritRateBonus += 0.16;
+            if (lc.id === 'lc_5star_night') equipCritDmgBonus += 0.36;
+          }
+        }
+
+        // 遗器加成（将存档数据转换为 RelicConfig 格式）
+        const equippedRelics = charSave.equippedRelics
+          .map((id) => {
+            const r = saveData.inventory.relics.find((rel) => rel.id === id);
+            if (!r) return null;
+            return {
+              id: r.id,
+              setId: r.setId,
+              setName: r.setId, // 存档中没有 setName，用 setId 代替
+              slot: r.slot as 0 | 1 | 2 | 3 | 4 | 5,
+              rarity: r.rarity as 3 | 4 | 5,
+              mainStat: r.mainStat,
+              subStats: r.subStats,
+              level: r.level,
+              maxLevel: r.rarity === 3 ? 9 : r.rarity === 4 ? 12 : 15,
+            };
+          })
+          .filter((r): r is NonNullable<typeof r> => r != null);
+        const relicStats = calcRelicTotalStats(equippedRelics);
+        equipAtkBonus += relicStats.atk ?? 0;
+        equipAtkBonus += (relicStats.atk_pct ?? 0) * grownStats.atk * 0.01;
+        equipCritRateBonus += (relicStats.crit_rate ?? 0) * 0.01;
+        equipCritDmgBonus += (relicStats.crit_dmg ?? 0) * 0.01;
+      }
+    }
+
+    // 行迹加成（攻击 / 暴击率 / 暴击伤害 / 分技能类型增伤）
+    let traceBonus: Record<string, number> = {};
+    if (saveData) {
+      const charSave = saveData.characters.find((c) => c.id === cfg.id);
+      if (charSave?.traces?.length) {
+        traceBonus = calcTraceBonus(charSave.traces);
+      }
+    }
+    const traceAtkMult = 1 + (traceBonus.atk ?? 0);
+    const traceCritRate = traceBonus.critRate ?? 0;
+    const traceCritDmg = traceBonus.critDmg ?? 0;
+    let traceDmgMult = 1.0;
+    if (payload.kind === 'basic1' || payload.kind === 'basic2' || payload.kind === 'basic3') {
+      traceDmgMult += traceBonus.basicAtkDmg ?? 0;
+    } else if (payload.kind === 'skill1' || payload.kind === 'skill2') {
+      traceDmgMult += traceBonus.skillDmg ?? 0;
+    } else if (payload.kind === 'ultimate') {
+      traceDmgMult += traceBonus.ultDmg ?? 0;
+    }
+
+    const totalAtk = (grownStats.atk + equipAtkBonus) * traceAtkMult;
+    const baseCritRate = Math.min(1, 0.24 + equipCritRateBonus + traceCritRate);
+    const baseCritDmg = 1.5 + equipCritDmgBonus + traceCritDmg;
+    const isCrit = payload.isCritGuaranteed || Math.random() < baseCritRate;
 
     let extraMult = 1.0;
     if (payload.kind === 'ultimate' && cfg.id === 'danheng' && enemy.slowTimer > 0) {
       extraMult = 1.6;
     }
 
-    const rawDamage = Math.round(cfg.atk * payload.damageMult * extraMult * (isCrit ? 1.5 : 1.0));
+    const rawDamage = Math.round(
+      totalAtk * payload.damageMult * extraMult * traceDmgMult * (isCrit ? baseCritDmg : 1.0)
+    );
     const knockDir = enemy.worldX >= this.player.worldX ? 1 : -1;
     const fromFront = (this.player.worldX - enemy.worldX) * enemy.facing > 0;
     const isHeavy =
@@ -1133,6 +1838,7 @@ export class GameEngine {
     const impactX = (this.player.worldX + enemy.worldX) * 0.5;
     const impactY = enemy.worldY - enemy.worldZ - Math.round(enemy.hurtHeight * 0.55);
     this.vfx?.spawnHitSpark(impactX, impactY, cfg.vfxColor, isCrit || payload.hitstopTier === 'impact');
+    this.spawnPixelfxHit(impactX, impactY, payload, isCrit, result.blockedFront, enemy.worldY);
 
     if (result.blockedFront) {
       this.vfx?.spawnText(
@@ -1282,6 +1988,38 @@ export class GameEngine {
       AudioManager.playSfx('break');
       useGameUIStore.getState().pushCallout('创世绝响爆发！', '#E65353');
       this.applyEnemyHitToPlayer(damage, enemy.facing, enemy);
+      return;
+    }
+
+    // 自爆机器人爆炸
+    if (kind === 'explode') {
+      this.vfx?.spawnSlamImpact(enemy.worldX, enemy.worldY, 0xFF4500, 100);
+      this.triggerCameraShake(6, 4);
+      AudioManager.playSfx('break');
+      useGameUIStore.getState().pushCallout('自爆机器人爆炸！', '#FF4500');
+      // 范围伤害
+      const dx = Math.abs(this.player.worldX - enemy.worldX);
+      const dy = Math.abs(this.player.worldY - enemy.worldY);
+      if (dx < 120 && dy < 60) {
+        this.applyEnemyHitToPlayer(damage * 2, enemy.facing, enemy);
+      }
+      // 自爆后死亡
+      enemy.applyDamage(99999, 0, 0, 0);
+      return;
+    }
+
+    // 治疗者治疗盟友
+    if (kind === 'heal_allies') {
+      AudioManager.playSfx('skill');
+      for (const ally of this.enemies) {
+        if (!ally.isAlive() || ally.id === enemy.id) continue;
+        const dx = Math.abs(ally.worldX - enemy.worldX);
+        if (dx < rangeX) {
+          ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * 0.15));
+          this.vfx?.spawnText(ally.worldX, ally.worldY - 60, '+15%', '#34D399', 10);
+        }
+      }
+      this.vfx?.spawnText(enemy.worldX, enemy.worldY - 60, '治疗脉冲', '#34D399', 11);
       return;
     }
 
@@ -1502,15 +2240,22 @@ export class GameEngine {
       return;
     }
 
+    // 完美闪避：冲刺起始窗口内撞上攻击判定 → 弹反成功，无敌延长 + 回 SP
+    if (this.player.isInParryWindow()) {
+      this.player.triggerParrySuccess();
+      this.sp = Math.min(MAX_SP, this.sp + PARRY_SP_REWARD);
+      this.syncHudToStore(true);
+      AudioManager.playSfx('guard');
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 96, 'PERFECT DODGE', '#F2D18B', 13);
+      this.vfx?.spawnHitSpark(this.player.worldX, this.player.worldY - 40, 0xF2D18B, true);
+      this.gainTeamEnergy(16);
+      return;
+    }
+
     if (this.player.isInvulnerable()) return;
 
     let finalDamage = damage;
-    if (this.player.isGuarding()) {
-      finalDamage = Math.max(1, Math.round(damage * (1 - GUARD_DAMAGE_REDUCTION)));
-      AudioManager.playSfx('guard');
-      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `GUARD -${finalDamage}`, '#48B8B0', 10);
-      this.gainTeamEnergy(10);
-    } else {
+    {
       AudioManager.playSfx('hurt');
       this.player.triggerHurt(hitDir * 55);
       this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `-${finalDamage}`, '#E65353', 12);
@@ -1687,12 +2432,44 @@ export class GameEngine {
     }
   }
 
-  private updateWaveProgression(): void {
+  private updateWaveProgression(dt: number): void {
     if (this.battleFinished || !this.player) return;
 
-    const aliveEnemies = this.enemies.filter((e) => e.isAlive()).length;
+    const currentWave = this.stage.waves[this.waveIndex];
+    if (!currentWave) return;
 
-    if (this.waveSpawned && !this.waveCleared && aliveEnemies === 0) {
+    // 冷却计时
+    if (this.spawnCooldown > 0) {
+      this.spawnCooldown -= dt;
+    }
+
+    const aliveBatches = this.countAliveBatches();
+    const allBatchesSpawned = this.currentBatchIndex >= currentWave.batches.length - 1;
+
+    // 补充队列：仅在本波尚未打完、队列空、还有未刷批次、场上未达上限时补一批
+    // 关键：waveCleared 之前不补，防止清完最后一帧又插一批导致 GO 延后出现
+    if (
+      !this.waveCleared &&
+      !allBatchesSpawned &&
+      this.spawnQueue.length === 0 &&
+      aliveBatches < MAX_CONCURRENT_BATCHES
+    ) {
+      this.currentBatchIndex += 1;
+      this.spawnQueue.push(this.currentBatchIndex);
+    }
+
+    // 按冷却逐批刷出
+    this.flushSpawnQueue(currentWave);
+
+    // wave 完成判定：无存活敌人 + 队列空 + 所有批次已刷完 + 无待落地的预告
+    if (
+      !this.waveCleared &&
+      aliveBatches === 0 &&
+      this.spawnQueue.length === 0 &&
+      allBatchesSpawned &&
+      this.pendingSpawnEffects === 0 &&
+      this.isAllBatchesCleared(currentWave)
+    ) {
       this.waveCleared = true;
       AudioManager.playSfx('wave_clear');
 
@@ -1704,12 +2481,27 @@ export class GameEngine {
       }
     }
 
+    // 进入下一 wave：本波已清完 + 玩家踏入下一波区域即可开始（不必走到区域中间）
     if (this.waveCleared && this.waveIndex < this.stage.waves.length - 1) {
       const nextWave = this.stage.waves[this.waveIndex + 1];
-      if (this.player.worldX >= nextWave.triggerX) {
+      if (this.player.worldX >= nextWave.lockMinX + 40) {
+        // 切换前清空残留队列与预告计数，避免跨波串刷
+        this.spawnQueue = [];
+        this.spawnCooldown = 0;
         this.spawnWave(this.waveIndex + 1);
       }
     }
+  }
+
+  /** 检查当前 wave 所有批次是否都已刷出并清空 */
+  private isAllBatchesCleared(wave: StageWaveDef): boolean {
+    for (let i = 0; i < wave.batches.length; i += 1) {
+      const hasAlive = this.enemies.some(
+        (e) => e.isAlive() && e.waveIndex === this.waveIndex && e.batchIndex === i
+      );
+      if (hasAlive) return false;
+    }
+    return true;
   }
 
   private triggerCameraShake(frames: number, intensity = 3): void {
@@ -1720,12 +2512,37 @@ export class GameEngine {
   private updateCamera(minBoundX: number, maxBoundX: number): void {
     if (!this.player) return;
 
-    // 水平平滑跟随
-    const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
+    // 大招期间镜头推近到 2 倍。推近后一屏看到的世界宽度变成
+    // viewportWidth / zoom，所以边界钳制必须同步收窄，否则视野右缘
+    // 会翻过地图边界、露出背景之外的空洞。
+    // 大招期间不再推近镜头：放大效果已移除，只保留震屏。
+    // 之前这里会把镜头拉到 2 倍，配合右侧特写做分屏；现在立绘铺满全屏，
+    // 放大只会让人物和特效一起变糊，且遮住画面信息。
+    const wantZoom = 1;
+    this.cameraZoom += (wantZoom - this.cameraZoom) * 0.22;
+
+    const viewW = this.viewportWidth / this.cameraZoom;
     const minCamX = Math.max(0, minBoundX);
-    const maxCamX = Math.max(minCamX, maxBoundX - this.viewportWidth);
-    const clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
-    this.cameraX += (clampedX - this.cameraX) * 0.14;
+    const maxCamX = Math.max(minCamX, maxBoundX - viewW);
+    const spanWidth = maxBoundX - minBoundX;
+
+    let clampedX: number;
+    if (spanWidth < viewW * 2) {
+      // 窄区域：摄像机锁死在区域中央，不跟随玩家
+      clampedX = Math.max(minCamX, Math.min(maxCamX, minBoundX + (spanWidth - viewW) / 2));
+    } else if (this.ultCutinTimer > 0) {
+      // 大招：不放大、不推近，角色留在原构图位置。放大效果已按需求移除，
+      // 只保留震屏作为打击反馈。
+      const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
+      clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
+    } else {
+      // 宽区域：跟随玩家，夹紧在区域内
+      const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
+      clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
+    }
+    // 推近过程中用更快的收敛，避免镜头像在追人
+    const lerp = this.ultCutinTimer > 0 ? 0.28 : 0.14;
+    this.cameraX += (clampedX - this.cameraX) * lerp;
 
     // 垂直平滑跟随（向下走到边缘时地图向下滚，向上走或跳高时向上滚）
     const yRatio = (this.player.worldY - WALK_MIN_Y) / Math.max(1, WALK_MAX_Y - WALK_MIN_Y);
@@ -1743,8 +2560,11 @@ export class GameEngine {
       shakeY = Math.round((Math.random() * 2 - 1) * this.shakeIntensity);
     }
 
-    this.worldContainer.x = Math.round(-this.cameraX) + shakeX;
-    this.worldContainer.y = Math.round(-this.cameraY) + shakeY;
+    this.worldContainer.x = Math.round(-this.cameraX * this.cameraZoom) + shakeX;
+    this.worldContainer.y = Math.round(-this.cameraY * this.cameraZoom) + shakeY;
+    if (Math.abs(this.worldContainer.scale.x - this.cameraZoom) > 0.001) {
+      this.worldContainer.scale.set(this.cameraZoom);
+    }
   }
 
   private drawDebugWalkBounds(show: boolean, minX: number, maxX: number): void {

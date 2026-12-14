@@ -10,7 +10,10 @@ html,
 body,
 #root {
   width: 100vw;
+  /* iOS Safari：100vh 不含动态工具栏，会把底栏/全屏按钮挡住。
+     dvh 跟随可视区实时变化；不支持 dvh 的旧浏览器回退到 -webkit-fill-available。 */
   height: 100vh;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -20,6 +23,61 @@ body,
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* 不支持 dvh 的 iOS 旧版本：用 -webkit-fill-available 撑满 */
+@supports not (height: 100dvh) {
+  html,
+  body,
+  #root {
+    height: -webkit-fill-available;
+  }
+}
+
+/* iOS 沉浸模式：收起工具栏后重新铺满 */
+body.immersive-mode #viewport {
+  height: 100dvh;
+}
+
+@keyframes ultSlash {
+  0% {
+    transform: rotate(-45deg) translateX(-100%);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-45deg) translateX(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes ultZoom {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ultGlow {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 canvas {
@@ -71,6 +129,18 @@ canvas {
 .safe-x {
   padding-left: 16px;
   padding-right: 16px;
+}
+
+/* 隐藏所有滚动条但保留滚动功能 */
+* {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+
+*::-webkit-scrollbar {
+  display: none; /* Chrome/Safari/Opera */
+  width: 0;
+  height: 0;
 }
 
 @keyframes pulse-go {

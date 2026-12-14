@@ -4,14 +4,21 @@ import { useGameUIStore } from './store/useGameUIStore';
 import { BattleHUD } from './ui/BattleHUD';
 import { BootScreen } from './ui/BootScreen';
 import { ModalOverlay } from './ui/ModalOverlay';
-import { PlaceholderScreen } from './ui/PlaceholderScreen';
+import { ArmoryScreen } from './ui/ArmoryScreen';
+import { GachaScreen } from './ui/GachaScreen';
+import { CharacterGrowthScreen } from './ui/CharacterGrowthScreen';
+import { AchievementScreen } from './ui/AchievementScreen';
+import { GalleryScreen } from './ui/GalleryScreen';
+import { DialogueBox } from './ui/DialogueBox';
 import { StageMapScreen } from './ui/StageMapScreen';
 import { TitleScreen } from './ui/TitleScreen';
 import { TouchControls } from './ui/TouchControls';
+import { DesktopSkillBar, buildDefaultSkillSlots } from './ui/DesktopSkillBar';
+import { DevPanel } from './ui/DevPanel';
+import { FullscreenButton } from './ui/FullscreenButton';
 
-const STAGE_BASE_HEIGHT = 540;
-const MIN_ASPECT = 1.5; // 高于 4:3 (1.33)，逻辑宽下限 810
-const MAX_ASPECT = 2.2; // 窄于 21:9 (2.33)，逻辑宽上限 1188
+const STAGE_BASE_WIDTH = 640; // 与 BASE_WIDTH_16_9 一致，写死的逻辑分辨率
+const STAGE_BASE_HEIGHT = 360; // 与 BASE_HEIGHT 一致
 
 interface StageMetrics {
   stageW: number;
@@ -21,13 +28,17 @@ interface StageMetrics {
 }
 
 function computeStageMetrics(): StageMetrics {
-  const availW = window.innerWidth || 960;
-  const availH = window.innerHeight || 540;
+  // visualViewport 在 iOS 上才是真实可视区（innerHeight 会含/不含工具栏不一致）
+  const vv = window.visualViewport;
+  const availW = Math.round(vv?.width ?? window.innerWidth) || 960;
+  const availH = Math.round(vv?.height ?? window.innerHeight) || 540;
   const isPortrait = availH > availW;
 
-  const rawAspect = availW / Math.max(1, availH);
-  const clampedAspect = Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, rawAspect));
-  const stageW = Math.round(STAGE_BASE_HEIGHT * clampedAspect);
+  // 舞台逻辑尺寸恒定 640x360，绝不随窗口宽高比变化。
+  // 曾按窗口比例把逻辑宽在 810~1188 之间伸缩，导致同一场景在不同窗口
+  // 下可见宽度不同，画面被横向拉伸或压缩。分辨率必须写死，只在外面套一层
+  // 等比 letterbox 缩放（scale 取 min），多余部分留黑边而不是拉伸。
+  const stageW = STAGE_BASE_WIDTH;
   const stageH = STAGE_BASE_HEIGHT;
   const scale = Math.min(availW / stageW, availH / stageH);
 
@@ -37,9 +48,56 @@ function computeStageMetrics(): StageMetrics {
 export function App() {
   const screen = useGameUIStore((s) => s.screen);
   const setPortraitBlocked = useGameUIStore((s) => s.setPortraitBlocked);
+  const isDevEnabled = useGameUIStore((s) => s.isDevEnabled);
+  const initSave = useGameUIStore((s) => s.initSave);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const [engine, setEngine] = useState<GameEngine | null>(null);
   const [metrics, setMetrics] = useState<StageMetrics>(() => computeStageMetrics());
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [skill2Cooldown, setSkill2Cooldown] = useState(0);
+  const [skill2CooldownMax, setSkill2CooldownMax] = useState(3.2);
+
+  // 触屏检测：只在桌面（非触屏）渲染正方形技能栏
+  useEffect(() => {
+    const check = () => {
+      const coarse =
+        window.matchMedia('(pointer: coarse)').matches ||
+        'ontouchstart' in window ||
+        navigator.maxTouchPoints > 0;
+      setIsTouchDevice(coarse);
+    };
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
+  // 轮询 skill2 冷却（引擎暴露的 dev 探针）；无探针时静默跳过
+  useEffect(() => {
+    if (screen !== 'BATTLE') return;
+    const id = setInterval(() => {
+      const dbg = (
+        window as unknown as {
+          __skill2Debug?: () => { cd: number; max: number } | null;
+        }
+      ).__skill2Debug;
+      if (!dbg) return;
+      const d = dbg();
+      if (!d) return;
+      setSkill2Cooldown(d.cd);
+      setSkill2CooldownMax(d.max);
+    }, 80);
+    return () => clearInterval(id);
+  }, [screen]);
+
+  // 初始化存档（不阻塞渲染）
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      initSave().catch((err) => {
+        console.error('[App] Failed to init save:', err);
+      });
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [initSave]);
 
   useEffect(() => {
     const update = () => {
@@ -50,9 +108,12 @@ export function App() {
     update();
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
+    // iOS 收起/展开工具栏只触发 visualViewport resize，不触发 window resize
+    window.visualViewport?.addEventListener('resize', update);
     return () => {
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
     };
   }, [setPortraitBlocked]);
 
@@ -80,7 +141,7 @@ export function App() {
   return (
     <div
       id="viewport"
-      className="relative w-screen h-screen bg-[#000000] flex items-center justify-center overflow-hidden select-none"
+      className="relative w-full h-full bg-[#000000] flex items-center justify-center overflow-hidden select-none"
     >
       {/* 唯一游戏主舞台容器：基准高度 540px，宽高比限制 1.5~2.2，全局等比缩放 */}
       <div
@@ -103,17 +164,40 @@ export function App() {
         {screen === 'BOOT' && <BootScreen />}
         {screen === 'TITLE' && <TitleScreen />}
         {screen === 'STAGE_MAP' && <StageMapScreen />}
-        {screen === 'ARMORY' && <PlaceholderScreen kind="ARMORY" />}
-        {screen === 'GACHA' && <PlaceholderScreen kind="GACHA" />}
+        {screen === 'ARMORY' && <ArmoryScreen />}
+        {screen === 'GACHA' && <GachaScreen />}
+        {screen === 'GROWTH' && <CharacterGrowthScreen />}
+        {screen === 'ACHIEVEMENT' && <AchievementScreen onClose={() => useGameUIStore.getState().setScreen('TITLE')} />}
+        {screen === 'GALLERY' && <GalleryScreen onClose={() => useGameUIStore.getState().setScreen('TITLE')} />}
         {screen === 'BATTLE' && (
           <>
             <BattleHUD />
             <TouchControls inputManager={engine?.inputManager ?? null} />
+            {/* 桌面端（非触屏）技能栏：正方形横排 + 右下角粗体按键提示 */}
+            {!isTouchDevice && (
+              <DesktopSkillBar
+                skills={buildDefaultSkillSlots()}
+                inputManager={engine?.inputManager ?? null}
+                skill2Cooldown={isTouchDevice ? 0 : skill2Cooldown}
+                skill2CooldownMax={skill2CooldownMax}
+              />
+            )}
+            {/* 剧情对话（战斗背景模糊） */}
+            {useGameUIStore.getState().showDialogue && useGameUIStore.getState().dialogueScript && (
+              <DialogueBox
+                scriptId={useGameUIStore.getState().dialogueScript!}
+                onComplete={() => useGameUIStore.getState().setDialogueComplete()}
+                onSkip={() => useGameUIStore.getState().setDialogueComplete()}
+              />
+            )}
           </>
         )}
 
         {/* 叠加弹窗（打开时自动冻结 PixiJS 引擎） */}
         <ModalOverlay />
+
+        {/* DEV 调试面板 */}
+        {isDevEnabled && <DevPanel />}
       </div>
 
       {/* 强制横屏拦截遮罩（竖屏时显示并自动冻结主循环与输入） */}
@@ -136,6 +220,9 @@ export function App() {
           </div>
         </div>
       )}
+
+      {/* 全屏按钮（屏幕正中央，进入全屏后消失） */}
+      <FullscreenButton />
     </div>
   );
 }

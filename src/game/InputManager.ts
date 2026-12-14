@@ -13,7 +13,7 @@ const ALL_ACTIONS: InputAction[] = [
   'SKILL',
   'ULTIMATE',
   'DASH',
-  'GUARD',
+  'SKILL2',
   'SWITCH_PREV',
   'SWITCH_NEXT',
 ];
@@ -26,15 +26,22 @@ const KEY_TO_ACTION: Record<string, InputAction> = {
   ShiftLeft: 'DASH',
   ShiftRight: 'DASH',
   Space: 'DASH',
-  KeyU: 'GUARD',
-  KeyQ: 'SWITCH_PREV',
-  KeyE: 'SWITCH_NEXT',
+  KeyU: 'SKILL2',
+  // Q/E 切人已停用：开拓者固定上场，其余两名队员不可操作
 };
 
+/** 战前道具快捷键：Z / X / C（原 1/2/3 已让给三人大招） */
 const KEY_TO_ITEM: Record<string, BattleItemId> = {
-  Digit1: 'heal_spray',
-  Digit2: 'thaw_agent',
-  Digit3: 'energy_drink',
+  KeyZ: 'heal_spray',
+  KeyX: 'thaw_agent',
+  KeyC: 'energy_drink',
+};
+
+/** 数字键 1 / 2 / 3 → 队伍槽位索引，用于瞬发对应角色大招 */
+const KEY_TO_ULT_SLOT: Record<string, number> = {
+  Digit1: 0,
+  Digit2: 1,
+  Digit3: 2,
 };
 
 function createEmptyActionMap(): Record<InputAction, boolean> {
@@ -44,7 +51,7 @@ function createEmptyActionMap(): Record<InputAction, boolean> {
     SKILL: false,
     ULTIMATE: false,
     DASH: false,
-    GUARD: false,
+    SKILL2: false,
     SWITCH_PREV: false,
     SWITCH_NEXT: false,
   };
@@ -63,6 +70,7 @@ export class InputManager {
   private bufferedJustPressed = createEmptyActionMap();
   private onPauseToggle?: () => void;
   private onItemShortcut?: (itemId: BattleItemId) => void;
+  private onUltimateShortcut?: (slotIndex: number) => void;
   private onDirectionTap?: () => void;
 
   // 双击方向键冲刺检测
@@ -72,11 +80,13 @@ export class InputManager {
   constructor(
     onPauseToggle?: () => void,
     onItemShortcut?: (itemId: BattleItemId) => void,
-    onDirectionTap?: () => void
+    onDirectionTap?: () => void,
+    onUltimateShortcut?: (slotIndex: number) => void
   ) {
     this.onPauseToggle = onPauseToggle;
     this.onItemShortcut = onItemShortcut;
     this.onDirectionTap = onDirectionTap;
+    this.onUltimateShortcut = onUltimateShortcut;
   }
 
   public mount(): void {
@@ -184,7 +194,15 @@ export class InputManager {
     }
 
     if (!e.repeat) {
-      // 战前道具快捷键 1 / 2 / 3
+      // 三人大招快捷键 1 / 2 / 3（瞬发，不切人）
+      const ultSlot = KEY_TO_ULT_SLOT[e.code];
+      if (ultSlot !== undefined) {
+        e.preventDefault();
+        this.onUltimateShortcut?.(ultSlot);
+        return;
+      }
+
+      // 战前道具快捷键 Z / X / C
       const itemId = KEY_TO_ITEM[e.code];
       if (itemId && this.onItemShortcut) {
         this.onItemShortcut(itemId);
