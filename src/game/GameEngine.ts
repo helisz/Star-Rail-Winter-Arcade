@@ -152,7 +152,10 @@ export class GameEngine {
   private isSystemPaused = false;
   private worldTimeScale = 1;
   private hitstopTimer = 0;
-  private ultFreezeTimer = 0;
+  /** 终结技立绘剩余时长（秒）；>0 时镜头推近 */
+  private ultCutinTimer = 0;
+  /** 镜头推近倍率，1 = 正常，大招期间平滑升到 2 */
+  private cameraZoom = 1;
 
   // 史瓦罗机械臂抓捕状态
   private trappedHand: EnemyEntity | null = null;
@@ -311,6 +314,9 @@ export class GameEngine {
           playerLabel: this.player ? this.player.container.label : null,
           playerState: this.player?.getState() ?? null,
           batSlamCount: this.batSlam?.count ?? 0,
+          cameraZoom: Math.round(this.cameraZoom * 100) / 100,
+          cameraX: Math.round(this.cameraX),
+          ultCutinTimer: Math.round(this.ultCutinTimer * 100) / 100,
           hasJumpClip: (() => {
             const p = this.player as unknown as {
               spriteSkin?: { hasClip(n: string): boolean };
@@ -401,8 +407,13 @@ export class GameEngine {
   }
 
   public setStageSize(stageW: number, stageH: number): void {
+    // 逻辑分辨率恒定 640x360，这里只调「每逻辑像素占几个物理像素」，
+    // 保证高分屏不糊。世界可见范围不变，所以画面比例绝不改变。
     const nextLogicalW = this.computeLogicalWidth(stageW, stageH);
-    const nextScale = Math.max(1, (stageH > 0 ? stageH : BASE_HEIGHT) / BASE_HEIGHT);
+    const nextScale = Math.max(
+      1,
+      Math.min(4, (stageH > 0 ? stageH : BASE_HEIGHT) / BASE_HEIGHT)
+    );
     if (nextLogicalW === this.viewportWidth && nextScale === this.renderScale) return;
     this.viewportWidth = nextLogicalW;
     this.renderScale = nextScale;
@@ -423,10 +434,12 @@ export class GameEngine {
     }
   }
 
-  private computeLogicalWidth(stageW: number, stageH: number): number {
-    if (stageW <= 0 || stageH <= 0) return BASE_WIDTH_16_9;
-    const aspect = Math.min(2.2, Math.max(1.5, stageW / stageH));
-    return Math.round(BASE_HEIGHT * aspect);
+  private computeLogicalWidth(_stageW: number, _stageH: number): number {
+    // 逻辑宽度写死 640x360 (16:9)，绝不随时容器尺寸变化。
+    // 早先按容器宽高比在 1.5~2.2 之间伸缩逻辑宽，等于改变「一屏有多少
+    // 世界宽度」，同一张背景在不同窗口下被横向拉伸/压缩。分辨率必须恒定，
+    // 缩放交给外层 CSS 等比 letterbox。
+    return BASE_WIDTH_16_9;
   }
 
   private initBattleFromStore(): void {
@@ -511,7 +524,8 @@ export class GameEngine {
     this.comboResetTimer = 0;
     this.battleElapsedSec = 0;
     this.hitstopTimer = 0;
-    this.ultFreezeTimer = 0;
+    this.ultCutinTimer = 0;
+    this.cameraZoom = 1;
     this.worldTimeScale = 1;
     this.trappedHand = null;
     this.trappedCharacterId = null;
@@ -734,14 +748,18 @@ export class GameEngine {
       this.useBattleItem(req.id);
     }
 
-    // 分层时间缩放：终结技全屏时停特写 (worldTimeScale = 0) 与三阶顿帧
-    if (this.ultFreezeTimer > 0) {
-      this.ultFreezeTimer -= rawDt;
-      this.worldTimeScale = 0;
-      if (this.ultFreezeTimer <= 0) {
+    // 终结技立绘生命周期：1.6s 后清除（0.2 进 + 1.2 停留 + 0.2 出）。
+    // 早先这里把 worldTimeScale 设为 0 冻结整个世界，导致镜头推近和球棒
+    // 砸地都动不了。现在只做计时，世界照常运行。
+    if (this.ultCutinTimer > 0) {
+      this.ultCutinTimer -= rawDt;
+      if (this.ultCutinTimer <= 0) {
         store.setUltimateCutin(null);
       }
-    } else if (this.hitstopTimer > 0) {
+    }
+
+    // 分层时间缩放：三阶顿帧
+    if (this.hitstopTimer > 0) {
       this.hitstopTimer -= rawDt;
       this.worldTimeScale = 0.03;
     } else {
@@ -804,7 +822,8 @@ export class GameEngine {
       }
     }
 
-    const playerDt = this.ultFreezeTimer > 0 ? rawDt : worldDt;
+    // 大招期间玩家仍用真实 dt：立绘不再冻结世界，球棒砸地要正常播完
+    const playerDt = this.ultCutinTimer > 0 ? rawDt : worldDt;
     if (this.player && !isActiveCharTrapped) {
       this.player.update(playerDt, input, minBoundX, maxBoundX, this.createPlayerCallbacks());
     }
@@ -924,8 +943,11 @@ export class GameEngine {
   private triggerUltimateCutin(): void {
     if (!this.player) return;
     const cfg = this.player.config;
-    this.ultFreezeTimer = 1.0; // 1秒动画，完全冻结
+    // 立绘靠 CSS 播完进出：0.2s 进 + 1.2s 停留 + 0.2s 出 = 1.6s。
+    // 不冻结世界，让镜头推进和球棒砸地与立绘同步进行。
+    this.ultCutinTimer = 1.6;
     this.triggerCameraShake(6, 4);
+    const prev = useGameUIStore.getState().ultimateCutin;
     useGameUIStore.getState().setUltimateCutin({
       characterId: cfg.id,
       characterName: cfg.name,
@@ -933,6 +955,8 @@ export class GameEngine {
       quote: cfg.ultimateQuote,
       hexAccent: cfg.hexAccent,
       hexPrimary: cfg.hexPrimary,
+      // 递增，立绘组件据此重播进场动画
+      id: (prev?.id ?? 0) + 1,
     });
   }
 
@@ -2430,20 +2454,33 @@ export class GameEngine {
   private updateCamera(minBoundX: number, maxBoundX: number): void {
     if (!this.player) return;
 
+    // 大招期间镜头推近到 2 倍。推近后一屏看到的世界宽度变成
+    // viewportWidth / zoom，所以边界钳制必须同步收窄，否则视野右缘
+    // 会翻过地图边界、露出背景之外的空洞。
+    const wantZoom = this.ultCutinTimer > 0 ? 2 : 1;
+    this.cameraZoom += (wantZoom - this.cameraZoom) * 0.22;
+
+    const viewW = this.viewportWidth / this.cameraZoom;
     const minCamX = Math.max(0, minBoundX);
-    const maxCamX = Math.max(minCamX, maxBoundX - this.viewportWidth);
+    const maxCamX = Math.max(minCamX, maxBoundX - viewW);
     const spanWidth = maxBoundX - minBoundX;
 
     let clampedX: number;
-    if (spanWidth < this.viewportWidth * 2) {
+    if (spanWidth < viewW * 2) {
       // 窄区域：摄像机锁死在区域中央，不跟随玩家
-      clampedX = Math.max(minCamX, Math.min(maxCamX, minBoundX + (spanWidth - this.viewportWidth) / 2));
+      clampedX = Math.max(minCamX, Math.min(maxCamX, minBoundX + (spanWidth - viewW) / 2));
+    } else if (this.ultCutinTimer > 0) {
+      // 大招：人物压在左侧 1/3 处，右侧 2/3 留给立绘之外的场景延伸
+      const desiredCamX = this.player.worldX - viewW * 0.33;
+      clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
     } else {
       // 宽区域：跟随玩家，夹紧在区域内
       const desiredCamX = this.player.worldX - this.viewportWidth * 0.36;
       clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
     }
-    this.cameraX += (clampedX - this.cameraX) * 0.14;
+    // 推近过程中用更快的收敛，避免镜头像在追人
+    const lerp = this.ultCutinTimer > 0 ? 0.28 : 0.14;
+    this.cameraX += (clampedX - this.cameraX) * lerp;
 
     // 垂直平滑跟随（向下走到边缘时地图向下滚，向上走或跳高时向上滚）
     const yRatio = (this.player.worldY - WALK_MIN_Y) / Math.max(1, WALK_MAX_Y - WALK_MIN_Y);
@@ -2461,8 +2498,11 @@ export class GameEngine {
       shakeY = Math.round((Math.random() * 2 - 1) * this.shakeIntensity);
     }
 
-    this.worldContainer.x = Math.round(-this.cameraX) + shakeX;
-    this.worldContainer.y = Math.round(-this.cameraY) + shakeY;
+    this.worldContainer.x = Math.round(-this.cameraX * this.cameraZoom) + shakeX;
+    this.worldContainer.y = Math.round(-this.cameraY * this.cameraZoom) + shakeY;
+    if (Math.abs(this.worldContainer.scale.x - this.cameraZoom) > 0.001) {
+      this.worldContainer.scale.set(this.cameraZoom);
+    }
   }
 
   private drawDebugWalkBounds(show: boolean, minX: number, maxX: number): void {

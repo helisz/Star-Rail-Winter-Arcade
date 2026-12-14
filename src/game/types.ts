@@ -137,6 +137,8 @@ export interface UltimateCutinState {
   quote: string;
   hexAccent: string;
   hexPrimary: string;
+  /** 每次施放递增，立绘组件用它判断是否重播进场动画 */
+  id?: number;
 }
 
 export interface StageWaveEnemyDef {

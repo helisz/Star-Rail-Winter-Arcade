@@ -17,9 +17,8 @@ import { DesktopSkillBar, buildDefaultSkillSlots } from './ui/DesktopSkillBar';
 import { DevPanel } from './ui/DevPanel';
 import { FullscreenButton } from './ui/FullscreenButton';
 
+const STAGE_BASE_WIDTH = 640; // 与 BASE_WIDTH_16_9 一致，写死的逻辑分辨率
 const STAGE_BASE_HEIGHT = 360; // 与 BASE_HEIGHT 一致
-const MIN_ASPECT = 1.5; // 高于 4:3 (1.33)，逻辑宽下限 810
-const MAX_ASPECT = 2.2; // 窄于 21:9 (2.33)，逻辑宽上限 1188
 
 interface StageMetrics {
   stageW: number;
@@ -35,9 +34,11 @@ function computeStageMetrics(): StageMetrics {
   const availH = Math.round(vv?.height ?? window.innerHeight) || 540;
   const isPortrait = availH > availW;
 
-  const rawAspect = availW / Math.max(1, availH);
-  const clampedAspect = Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, rawAspect));
-  const stageW = Math.round(STAGE_BASE_HEIGHT * clampedAspect);
+  // 舞台逻辑尺寸恒定 640x360，绝不随窗口宽高比变化。
+  // 曾按窗口比例把逻辑宽在 810~1188 之间伸缩，导致同一场景在不同窗口
+  // 下可见宽度不同，画面被横向拉伸或压缩。分辨率必须写死，只在外面套一层
+  // 等比 letterbox 缩放（scale 取 min），多余部分留黑边而不是拉伸。
+  const stageW = STAGE_BASE_WIDTH;
   const stageH = STAGE_BASE_HEIGHT;
   const scale = Math.min(availW / stageW, availH / stageH);
 
