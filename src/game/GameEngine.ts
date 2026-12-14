@@ -2470,8 +2470,11 @@ export class GameEngine {
       // 窄区域：摄像机锁死在区域中央，不跟随玩家
       clampedX = Math.max(minCamX, Math.min(maxCamX, minBoundX + (spanWidth - viewW) / 2));
     } else if (this.ultCutinTimer > 0) {
-      // 大招：人物压在左侧 1/3 处，右侧 2/3 留给立绘之外的场景延伸
-      const desiredCamX = this.player.worldX - viewW * 0.33;
+      // 大招：把角色对到立绘左侧的透明窗口里。
+      // 三张原画抠掉品红后，中上区域有 40~49% 是纯透明列（字幕条从
+      // x≈14% 起但只在底部），角色压在 22% 处正好落在窗口中央，右侧
+      // 留给人物特写与特效，拼成一张完整的画。
+      const desiredCamX = this.player.worldX - viewW * 0.22;
       clampedX = Math.max(minCamX, Math.min(maxCamX, desiredCamX));
     } else {
       // 宽区域：跟随玩家，夹紧在区域内

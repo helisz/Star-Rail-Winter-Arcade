@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import type { CharacterId } from '../game/types';
 
 /**
- * 终结技全屏立绘（右侧 60%，锚定右下角）。
+ * 终结技全屏立绘。
  *
- * 素材是三张 16:9 的原画，已把品红背景抠成透明、取右侧部分保留完整人物
- * 与底部「终结技 + 技能名」字幕。品红透明区是刻意留的窗口——游戏世界从
- * 那里透出来，镜头同期推近到左侧的角色身上。
+ * 三张原画各含大片纯品红背景，切图时已抠成透明。整张图铺满 100% 舞台，
+ * 那片透明不是「抠图残留」而是留给游戏画面的窗口——镜头同期推近，让正在
+ * 操作的角色正好落进透明区透出来，与右侧特写拼成一张完整的图。
  *
- * 进出各 0.2s（用户指定「动画速度快」），停留 1.2s。用 CSS transform
- * 走 translateY，起止都贴屏幕底部之外的完全滑出位置，避免露出边缘。
+ * 进出各 0.2s（用户指定「动画速度快」），停留 1.2s。位移用 translateY
+ * 从屏幕底部外沿滑入，起止都完全在可见区之外，避免露出边缘。
  */
 
 const ULT_ART: Record<string, string> = {
@@ -26,7 +26,7 @@ type Phase = 'enter' | 'hold' | 'exit';
 
 interface UltimateArtProps {
   characterId: CharacterId | string;
-  /** 每次施放递增，用于强制重挂载重播动画 */
+  /** 每次施放递增，用于强制重播进场动画 */
   seq: number;
 }
 
@@ -48,7 +48,8 @@ export function UltimateArt({ characterId, seq }: UltimateArtProps) {
   // 进入/停留都在 0，退出时 100% 滑回底部之外
   const translateY = phase === 'exit' ? '100%' : '0%';
   const duration = phase === 'enter' ? ENTER_MS : phase === 'exit' ? EXIT_MS : 0;
-  const easing = phase === 'enter' ? 'cubic-bezier(0.16, 1, 0.3, 1)' : 'cubic-bezier(0.7, 0, 0.84, 0)';
+  const easing =
+    phase === 'enter' ? 'cubic-bezier(0.16, 1, 0.3, 1)' : 'cubic-bezier(0.7, 0, 0.84, 0)';
 
   return (
     <div
@@ -56,34 +57,25 @@ export function UltimateArt({ characterId, seq }: UltimateArtProps) {
       style={{ zIndex: 32 }}
       aria-hidden
     >
-      <div
+      <img
+        src={src}
+        alt=""
+        draggable={false}
         style={{
           position: 'absolute',
-          right: 0,
-          bottom: 0,
-          width: '60%',
-          // 锚点固定在右下角：图的右边和底边永远贴住屏幕边
-          transformOrigin: 'right bottom',
+          inset: 0,
+          // 整张图铺满全屏：品红已抠掉，透明区就是游戏画面的窗口
+          width: '100%',
+          height: '100%',
+          objectFit: 'fill',
+          objectPosition: 'center',
+          display: 'block',
           transform: `translateY(${translateY})`,
           transition: duration > 0 ? `transform ${duration}ms ${easing}` : 'none',
           willChange: 'transform',
+          imageRendering: 'auto',
         }}
-      >
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          style={{
-            display: 'block',
-            width: '100%',
-            height: 'auto',
-            // 等比完整显示，不裁切不变形
-            objectFit: 'contain',
-            objectPosition: 'right bottom',
-            imageRendering: 'auto',
-          }}
-        />
-      </div>
+      />
     </div>
   );
 }
