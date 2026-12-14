@@ -128,7 +128,7 @@ export function BattleHUD() {
           data-testid="hud-left"
           className="pointer-events-auto w-[28%] shrink-0 flex flex-col gap-1"
         >
-          {/* 开拓者固定上场：只显示在场角色的头像血条，其余两员仅保留大招按钮 */}
+          {/* 开拓者固定上场：本人显示完整卡片，后两员只显示头像+名字，三人都有大招 */}
           {activeSquad
             .slice()
             .sort((a, b) => {
@@ -145,50 +145,63 @@ export function BattleHUD() {
               const ultReady = member.alive && member.energy >= MAX_ENERGY;
 
             return (
-              <div
-                key={member.id}
-                className={`flex items-center gap-1 ${
-                  isActive ? '' : 'justify-end'
-                }`}
-              >
-                {/* 角色卡片：仅在场角色显示头像 + 血条 */}
-                {isActive && (
+              <div key={member.id} className="flex items-center gap-1">
+                {/* 卡片：在场角色带头血条与能量条，后排只有头像+名字 */}
+                <div
+                  className={`flex items-center gap-1.5 p-1.5 flex-1 min-w-0 ${
+                    isActive
+                      ? 'bg-[#2A7B76]/30 ring-1 ring-[#48B8B0]'
+                      : 'bg-[#1b2029]/60'
+                  } ${!member.alive ? 'opacity-40 grayscale' : ''}`}
+                  style={{ borderRadius: 0 }}
+                >
+                  {/* 头像：在场 40px，后排 32px */}
                   <div
-                    className={`flex items-center gap-1.5 p-1.5 flex-1 ${
-                      isActive ? 'bg-[#2A7B76]/30 ring-1 ring-[#48B8B0]' : 'bg-[#1b2029]/60'
-                    } ${!member.alive ? 'opacity-40 grayscale' : ''}`}
-                    style={{ borderRadius: 0 }}
+                    className={`${
+                      isActive ? 'w-10 h-10 text-sm' : 'w-8 h-8 text-xs'
+                    } flex items-center justify-center font-bold text-white shrink-0`}
+                    style={{ backgroundColor: cfg.hexPrimary, borderRadius: 0 }}
                   >
-                    {/* 头像 */}
-                    <div
-                      className="w-10 h-10 flex items-center justify-center text-sm font-bold text-white shrink-0"
-                      style={{ backgroundColor: cfg.hexPrimary, borderRadius: 0 }}
-                    >
-                      {member.name.slice(0, 1)}
-                    </div>
-
-                    {/* 血条 + 能量条 */}
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[10px] font-bold text-white truncate mb-0.5 text-left">
-                        {member.name}
-                      </div>
-                      <div className="h-3 w-full bg-[#0a0d12] overflow-hidden mb-0.5" style={{ borderRadius: 0 }}>
-                        <div
-                          className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
-                          style={{ width: `${hpPct}%` }}
-                        />
-                      </div>
-                      <div className="h-2 w-full bg-[#0a0d12] overflow-hidden" style={{ borderRadius: 0 }}>
-                        <div
-                          className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] transition-all"
-                          style={{ width: `${enPct}%` }}
-                        />
-                      </div>
-                    </div>
+                    {member.name.slice(0, 1)}
                   </div>
-                )}
 
-                {/* 大招按钮（常驻，标注所属角色与对应数字键） */}
+                  <div className="flex-1 min-w-0">
+                    {/* 名字 */}
+                    <div
+                      className={`font-bold text-white truncate ${
+                        isActive ? 'text-[10px] mb-0.5 text-left' : 'text-[10px] text-left'
+                      }`}
+                    >
+                      {member.name}
+                    </div>
+
+                    {/* 血条 + 能量条：仅在场角色 */}
+                    {isActive && (
+                      <>
+                        <div
+                          className="h-3 w-full bg-[#0a0d12] overflow-hidden mb-0.5"
+                          style={{ borderRadius: 0 }}
+                        >
+                          <div
+                            className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all"
+                            style={{ width: `${hpPct}%` }}
+                          />
+                        </div>
+                        <div
+                          className="h-2 w-full bg-[#0a0d12] overflow-hidden"
+                          style={{ borderRadius: 0 }}
+                        >
+                          <div
+                            className="h-full bg-gradient-to-r from-[#C9A66B] to-[#F2D18B] transition-all"
+                            style={{ width: `${enPct}%` }}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* 大招按钮：紧挨名字/卡片，与头像名字一起垂直居中 */}
                 <button
                   type="button"
                   disabled={!ultReady}
