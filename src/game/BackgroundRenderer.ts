@@ -1,4 +1,4 @@
-import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Assets, ColorMatrixFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
   BASE_HEIGHT,
   PALETTE,
@@ -45,15 +45,91 @@ interface ImageLayerSpec {
 }
 
 /**
+ * 单关的背景调性预设。
+ *
+ * 三张位图在五关复用，靠色调/明度/饱和度的微调区分场景氛围，
+ * 而不是五个关卡看起来一模一样。数值都是 PixiJS ColorMatrixFilter 的
+ * 可调参数，改动成本低、不会破坏几何比例。
+ */
+interface StageTint {
+  /** 亮度倍率 */
+  brightness: number;
+  /** 对比度倍率 */
+  contrast: number;
+  /** 饱和度倍率 */
+  saturate: number;
+  /** 色相旋转（度） */
+  hue: number;
+  /** 叠加色调与强度（模拟不同时段光照） */
+  tintColor: number;
+  tintAlpha: number;
+  /** 飘雪密度倍率 */
+  snowScale: number;
+}
+
+const STAGE_TINTS: Record<string, StageTint> = {
+  // 1-1 寒潮雪原：清晨冷灰蓝，原始色调
+  '1-1': {
+    brightness: 1,
+    contrast: 1,
+    saturate: 1,
+    hue: 0,
+    tintColor: 0x000000,
+    tintAlpha: 0,
+    snowScale: 1,
+  },
+  // 1-2 银鬃封锁线：更冷的青蓝，风更硬
+  '1-2': {
+    brightness: 0.94,
+    contrast: 1.08,
+    saturate: 0.86,
+    hue: 3,
+    tintColor: 0x2a4a66,
+    tintAlpha: 0.14,
+    snowScale: 1.35,
+  },
+  // 1-3 大矿区与机械聚落：烟尘偏暖褐，饱和度略降
+  '1-3': {
+    brightness: 0.9,
+    contrast: 1.12,
+    saturate: 0.78,
+    hue: -6,
+    tintColor: 0x6b4a2e,
+    tintAlpha: 0.16,
+    snowScale: 0.75,
+  },
+  // 1-4 永冬岭祭坛：深夜紫蓝，压暗拉高对比
+  '1-4': {
+    brightness: 0.78,
+    contrast: 1.2,
+    saturate: 0.9,
+    hue: 8,
+    tintColor: 0x2a2050,
+    tintAlpha: 0.24,
+    snowScale: 1.1,
+  },
+  // 1-5 星核决战：暗红压迫感（星核腐蚀环境的血色天光）
+  '1-5': {
+    brightness: 0.62,
+    contrast: 1.3,
+    saturate: 1.15,
+    hue: -22,
+    tintColor: 0x8a1428,
+    tintAlpha: 0.42,
+    snowScale: 1.5,
+  },
+};
+
+/**
  * 雅利洛-VI 三图层背景（位图 + 程序化回退）。
  *
- * 位图分层（1-1 寒潮雪原）：
+ * 位图分层：
  * - bg1 远景：雪山峡谷工业营地，视差 0.22x / 0.35y
  * - bg2 近景：矿场栈道塔架水晶，视差 0.58x / 0.68y
  * - bg3 地板：铁轨地面带，视差 1.0x / 1.0y，锚定可行走区
  *
- * 图片宽 2720 > 1-1 世界宽 1920，且左右边缘不可无缝拼接，
- * 因此只在水平方向做「居中裁切 + 边界钳制」，不做平铺。
+ * 五关共用同一组位图，靠 STAGE_TINTS 调色区分氛围。
+ * 横向按世界宽度平铺铺满（各关 worldWidth 1920~3840 不同）。
  */
 export class BackgroundRenderer {
   public readonly container = new Container();
@@ -68,6 +144,9 @@ export class BackgroundRenderer {
   private groundImage: Sprite | null = null;
 
   private readonly worldWidth: number;
+  /** 当前关卡 ID，决定调色预设 */
+  private readonly stageId: string;
+  private tint: StageTint;
   private snowFlakes: SnowFlake[] = [];
   private viewportWidth = 640;
   /** 位图是否就绪；未就绪时用程序化 Graphics 兜底 */
@@ -103,8 +182,10 @@ export class BackgroundRenderer {
     return `${base}bg/${file}`;
   }
 
-  constructor(worldWidth: number) {
+  constructor(worldWidth: number, stageId = '1-1') {
     this.worldWidth = worldWidth;
+    this.stageId = stageId;
+    this.tint = STAGE_TINTS[stageId] ?? STAGE_TINTS['1-1'];
 
     this.container.addChild(this.farLayer);
     this.container.addChild(this.midLayer);
@@ -116,6 +197,7 @@ export class BackgroundRenderer {
     this.buildMidLayer();
     this.buildGroundLayer();
     this.initSnow();
+    this.applyTint();
 
     void this.loadBitmaps();
   }
@@ -415,9 +497,43 @@ export class BackgroundRenderer {
     this.groundLayer.addChild(g);
   }
 
+  /**
+   * 按关卡预设给三层背景叠加调色滤镜。
+   *
+   * ColorMatrixFilter 是 GPU 逐像素运算，对精灵本身零成本；
+   * 不能用改纹理的方式调色（每关要重新生成纹理，浪费显存）。
+   * 色调用一个 tint 矩形叠加实现，比 colorMatrix 的 tint 更可控。
+   */
+  private applyTint(): void {
+    const t = this.tint;
+
+    // 基础色彩矩阵：亮度 / 对比度 / 饱和度 / 色相
+    const matrix = new ColorMatrixFilter();
+    if (t.brightness !== 1) matrix.brightness(t.brightness, false);
+    if (t.contrast !== 1) matrix.contrast(t.contrast, true);
+    if (t.saturate !== 1) matrix.saturate(t.saturate, true);
+    if (t.hue !== 0) matrix.hue(t.hue, false);
+
+    for (const layer of [this.farLayer, this.midLayer, this.groundLayer]) {
+      layer.filters = [matrix];
+    }
+
+    // 环境色调叠加：用整屏矩形压色，模拟不同时段的空气色温
+    if (t.tintAlpha > 0) {
+      const overlay = new Graphics();
+      const w = this.worldWidth + this.viewportWidth * 3;
+      overlay.rect(-this.viewportWidth, -VER_PAD * 2, w, WORLD_HEIGHT + VER_PAD * 4);
+      overlay.fill({ color: t.tintColor, alpha: t.tintAlpha });
+      // 最后添加即最上层（container 未启用 sortableChildren，不依赖 zIndex）
+      this.container.addChild(overlay);
+    }
+  }
+
   private initSnow(): void {
     this.snowFlakes = [];
-    for (let i = 0; i < 42; i += 1) {
+    // 各关雪量不同：矿区少、决战多
+    const count = Math.round(42 * this.tint.snowScale);
+    for (let i = 0; i < count; i += 1) {
       this.snowFlakes.push({
         x: Math.random() * 900,
         y: Math.random() * BASE_HEIGHT,
@@ -450,6 +566,8 @@ export class BackgroundRenderer {
     });
     return {
       bitmapsReady: this.bitmapsReady,
+      stageId: this.stageId,
+      tint: this.tint,
       worldWidth: this.worldWidth,
       viewportWidth: this.viewportWidth,
       layers: [

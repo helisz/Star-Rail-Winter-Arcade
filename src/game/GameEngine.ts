@@ -300,6 +300,12 @@ export class GameEngine {
         };
       };
       (window as unknown as Record<string, unknown>).__bgDebug = () => this.background?.debugInfo() ?? null;
+      // 直连关卡（跳过菜单），仅 dev 下可用
+      (window as unknown as Record<string, unknown>).__gotoStage = (stageId: string) => {
+        const s = useGameUIStore.getState();
+        s.selectStage(stageId);
+        s.startBattle(stageId);
+      };
       (window as unknown as Record<string, unknown>).__fxSpawn = (id = 'impacts/hit-spark', px?: number, py?: number) => {
         const x = px ?? (this.player ? this.player.worldX : 300);
         const y = py ?? (this.player ? this.player.worldY - 40 : 260);
@@ -415,7 +421,7 @@ export class GameEngine {
     if (this.background) {
       this.app.stage.removeChild(this.background.container);
     }
-    this.background = new BackgroundRenderer(this.stage.worldWidth);
+    this.background = new BackgroundRenderer(this.stage.worldWidth, this.stage.id);
     this.background.setViewportWidth(this.viewportWidth);
     this.app.stage.addChildAt(this.background.container, 0);
 
