@@ -1,5 +1,5 @@
 import { Graphics } from 'pixi.js';
-import { TrailblazerSkin } from './TrailblazerSkin';
+import { TrailblazerSprite } from './TrailblazerSprite';
 import {
   AIR_Y_SPEED_RATIO,
   CHARACTERS,
@@ -381,7 +381,7 @@ export class PlayerEntity extends Entity25D {
   private readonly rigGfx = new Graphics();
   private readonly shieldGfx = new Graphics();
   /** 贴图皮肤（开拓者分件骨骼）；null 时回退到程序化 Graphics 绘制 */
-  private spriteSkin: TrailblazerSkin | null = null;
+  private spriteSkin: TrailblazerSprite | null = null;
   /** 是否使用贴图皮肤（仅开拓者且资源就绪时生效） */
   private useSpriteSkin = false;
 
@@ -509,7 +509,7 @@ export class PlayerEntity extends Entity25D {
 
     if (this.state === 'DEAD') {
       this.applyGravity(dt);
-      this.redrawRig();
+      this.redrawRig(dt);
       return;
     }
 
@@ -702,7 +702,7 @@ export class PlayerEntity extends Entity25D {
     this.worldY = Math.max(WALK_MIN_Y, Math.min(WALK_MAX_Y, this.worldY));
     this.worldX = Math.max(minX + 18, Math.min(maxX - 18, this.worldX));
 
-    this.redrawRig();
+    this.redrawRig(dt);
   }
 
   protected override onLand(): void {
@@ -966,87 +966,45 @@ export class PlayerEntity extends Entity25D {
    * 启用贴图皮肤（仅开拓者）。
    *
    * 由 GameEngine 在资源预加载完成后调用。非开拓者角色保持程序化绘制。
+   *
+   * 采用**雪碧图帧动画**（待机 4 帧 + 走路 4 帧），不再用分件骨骼：
+   * 分件图的手臂是下垂姿态而非 T-pose，按骨骼旋转会把手臂甩出身体。
    */
   public async enableSpriteSkin(): Promise<void> {
     if (this.characterId !== 'trailblazer') return;
     if (this.spriteSkin) return;
     try {
-      await TrailblazerSkin.preload();
-      const skin = new TrailblazerSkin();
-      skin.build();
-      // 挂在 bodyContainer 上，与 rigGfx 同层（rigGfx 清空后不占位）
-      this.bodyContainer.addChildAt(skin.root, 0);
+      const skin = new TrailblazerSprite();
+      await skin.preload();
+      // 挂在 bodyContainer 上，放在 rigGfx 之后（覆盖绘制层）
+      this.bodyContainer.addChild(skin.root);
       this.spriteSkin = skin;
       this.useSpriteSkin = true;
       this.redrawRig();
     } catch (err) {
       // 资源缺失时静默回退程序化绘制，绝不崩游戏
-      console.warn('[TrailblazerSkin] 加载失败，回退程序化绘制', err);
+      console.warn('[TrailblazerSprite] 加载失败，回退程序化绘制', err);
       this.useSpriteSkin = false;
     }
   }
 
-  /** 每帧把动作状态同步到贴图皮肤 */
-  private syncSpriteSkin(): void {
+  /** 每帧把动作状态同步到雪碧图皮肤 */
+  private syncSpriteSkin(dt: number): void {
     const skin = this.spriteSkin;
     if (!skin) return;
 
-    // 挤压拉伸（与程序化绘制同一套系数）
-    let squashX = 1;
-    let squashY = 1;
-    if (this.landSquashTimer > 0) {
-      squashX = 1.14;
-      squashY = 0.88;
-    } else if (this.state === 'JUMP' && this.vz > 120) {
-      squashX = 0.92;
-      squashY = 1.1;
-    } else if (this.airSlamDiveActive) {
-      squashX = 0.86;
-      squashY = 1.16;
-    }
+    // 只有待机/走路有帧图；其它状态隐藏贴图，交给程序化绘制
+    const covered = this.state === 'IDLE' || this.state === 'MOVE';
+    skin.root.visible = covered;
+    if (!covered) return;
 
-    // 三段式攻击张力（与程序化绘制同一套）
-    let leanX = 0;
-    let weaponLift = 0;
-    const isAttacking =
-      this.state.startsWith('ATTACK') ||
-      this.state.startsWith('AIR_') ||
-      this.state.startsWith('SKILL') ||
-      this.state === 'LAUNCHER' ||
-      this.state === 'DASH_ATTACK' ||
-      this.state === 'ULTIMATE';
+    const moving = this.state === 'MOVE' && Math.abs(this.vx) > 8;
+    // 待机呼吸起伏（与程序化绘制的 bob 一致）
+    const bobY = this.state === 'MOVE'
+      ? Math.round(Math.abs(Math.sin(this.animTime * 16)) * 2)
+      : Math.round(Math.sin(this.animTime * 4) * 1 + 1);
 
-    if (this.state === 'DASH') {
-      leanX = 5;
-    } else if (isAttacking) {
-      const spec = getAttackSpec(this.characterId, this.state as AttackStateKey);
-      if (this.stateTimer < spec.hitFrameTime) {
-        leanX = -3;
-        weaponLift = -7;
-      } else if (this.stateTimer < spec.hitFrameTime + 0.12) {
-        leanX = 6;
-        weaponLift = this.state === 'LAUNCHER' ? -12 : this.state === 'AIR_SLAM' ? 8 : 0;
-      } else {
-        leanX = 2;
-        weaponLift = this.state === 'LAUNCHER' ? -6 : 2;
-      }
-    }
-
-    // 受击闪白
-    const flashWhite =
-      this.hurtFlashTimer > 0 && Math.floor(this.hurtFlashTimer * 30) % 2 === 0;
-    skin.setTint(flashWhite ? 0xffffff : 0xffffff);
-
-    skin.sync(
-      this.state,
-      this.animTime,
-      this.vx,
-      this.vz,
-      squashX,
-      squashY,
-      leanX,
-      weaponLift
-    );
+    skin.sync(this.state, dt, moving, this.facing, bobY);
   }
 
   /** 完美闪避窗口的金色提示环（贴图皮肤下也要画） */
@@ -1057,13 +1015,13 @@ export class PlayerEntity extends Entity25D {
       .stroke({ color: 0xf2d18b, width: 2, alpha: 0.85 });
   }
 
-  private redrawRig(): void {
+  private redrawRig(dt = 0): void {
     // 贴图皮肤优先：开拓者分件骨骼就绪时用它，否则回退程序化绘制
     if (this.useSpriteSkin && this.spriteSkin?.isReady()) {
       this.rigGfx.clear();
       this.rigGfx.visible = false; // 贴图模式下彻底隐藏程序化图形
       this.shieldGfx.clear();
-      this.syncSpriteSkin();
+      this.syncSpriteSkin(dt);
       this.drawParryGlow();
       return;
     }

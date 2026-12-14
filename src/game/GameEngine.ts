@@ -1101,19 +1101,35 @@ export class GameEngine {
     //   是**释放者**的演出，必须锚在施法者脚下，否则远程放技能时
     //   冰环会出现在敌人脚下，看起来像敌人放的。
     //
-    // 之前统一用 impactGroundY，导致 AOE 技能特效跟随敌人高度，
-    // 视觉上浮在角色胸口高度（这是实测截图里的错位）。
+    // 三维锚点规则（2.5D 纵深）：
+    // - 命中类特效（hit-spark / crit-hit / shield-block / heavy-cleave…）：
+    //   应落在**被命中者脚下的地面**，横纵都用敌人位置。原先用施法者位置，
+    //   导致远程攻击时火花出现在自己脚下；纵坐标还会浮到胸口高度。
+    // - AOE/技能演出特效（frost-nova / flame-pillar / ice-shatter…）：
+    //   是**施法者**的演出，必须锚在施法者脚下，否则像敌人放的。
+    const HIT_EFFECT_IDS = new Set([
+      'impacts/hit-spark',
+      'impacts/crit-hit',
+      'impacts/shield-block',
+      'melee/heavy-cleave',
+      'lightning/zap-hit',
+      'arcane/mana-burst',
+    ]);
+    const isHitEffect = HIT_EFFECT_IDS.has(effectId);
+
     const casterGroundY = this.player?.worldY ?? y;
-    const groundY = Math.round(isGroundEffect ? casterGroundY : (impactGroundY ?? casterGroundY));
-    // 贴地特效的横向锚点也用施法者位置（脚下炸开），命中类才用命中点
-    const effectX = isGroundEffect ? Math.round(this.player?.worldX ?? x) : x;
+    // 命中类落到敌人脚底；其余贴地特效落到施法者脚底
+    const groundY = Math.round(
+      isHitEffect ? (impactGroundY ?? casterGroundY) : casterGroundY
+    );
+    // 命中类横向用命中点（敌人位置），技能类用施法者位置
+    const effectX = isHitEffect ? x : isGroundEffect ? Math.round(this.player?.worldX ?? x) : x;
 
     void this.fxLayer.spawn(
       {
         effectId,
         x: effectX,
-        // 命中类特效的 origin 就是命中点本身（AUTHORING: point of impact）。
-        // 贴地特效锚到施法者脚下，并做纵向压扁。
+        // 所有贴地特效的 origin 都是地面线，不再用命中点高度
         screenY: isGroundEffect ? groundY : y,
         groundY,
         palette: PALETTES[palette],

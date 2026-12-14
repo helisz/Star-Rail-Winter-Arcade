@@ -13,6 +13,7 @@ import { DialogueBox } from './ui/DialogueBox';
 import { StageMapScreen } from './ui/StageMapScreen';
 import { TitleScreen } from './ui/TitleScreen';
 import { TouchControls } from './ui/TouchControls';
+import { DesktopSkillBar, buildDefaultSkillSlots } from './ui/DesktopSkillBar';
 import { DevPanel } from './ui/DevPanel';
 import { FullscreenButton } from './ui/FullscreenButton';
 
@@ -51,6 +52,41 @@ export function App() {
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const [engine, setEngine] = useState<GameEngine | null>(null);
   const [metrics, setMetrics] = useState<StageMetrics>(() => computeStageMetrics());
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [skill2Cooldown, setSkill2Cooldown] = useState(0);
+  const [skill2CooldownMax, setSkill2CooldownMax] = useState(3.2);
+
+  // 触屏检测：只在桌面（非触屏）渲染正方形技能栏
+  useEffect(() => {
+    const check = () => {
+      const coarse =
+        window.matchMedia('(pointer: coarse)').matches ||
+        'ontouchstart' in window ||
+        navigator.maxTouchPoints > 0;
+      setIsTouchDevice(coarse);
+    };
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
+  // 轮询 skill2 冷却（引擎暴露的 dev 探针）；无探针时静默跳过
+  useEffect(() => {
+    if (screen !== 'BATTLE') return;
+    const id = setInterval(() => {
+      const dbg = (
+        window as unknown as {
+          __skill2Debug?: () => { cd: number; max: number } | null;
+        }
+      ).__skill2Debug;
+      if (!dbg) return;
+      const d = dbg();
+      if (!d) return;
+      setSkill2Cooldown(d.cd);
+      setSkill2CooldownMax(d.max);
+    }, 80);
+    return () => clearInterval(id);
+  }, [screen]);
 
   // 初始化存档（不阻塞渲染）
   useEffect(() => {
@@ -136,6 +172,15 @@ export function App() {
           <>
             <BattleHUD />
             <TouchControls inputManager={engine?.inputManager ?? null} />
+            {/* 桌面端（非触屏）技能栏：正方形横排 + 右下角粗体按键提示 */}
+            {!isTouchDevice && (
+              <DesktopSkillBar
+                skills={buildDefaultSkillSlots()}
+                inputManager={engine?.inputManager ?? null}
+                skill2Cooldown={isTouchDevice ? 0 : skill2Cooldown}
+                skill2CooldownMax={skill2CooldownMax}
+              />
+            )}
             {/* 剧情对话（战斗背景模糊） */}
             {useGameUIStore.getState().showDialogue && useGameUIStore.getState().dialogueScript && (
               <DialogueBox

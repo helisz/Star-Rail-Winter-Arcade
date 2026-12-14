@@ -83,6 +83,14 @@ export const GROUND_EFFECT_IDS = new Set([
   'ice/snowflake-burst',
   'fire/flame-pillar',
   'lightning/lightning-strike',
+  // 命中类：原先锚在敌人胸口高度（实测高出脚底 51px），
+  // 视觉上像从头顶冒火。统一贴到地面，与其它特效一致。
+  'impacts/hit-spark',
+  'impacts/crit-hit',
+  'impacts/shield-block',
+  'melee/heavy-cleave',
+  'lightning/zap-hit',
+  'arcane/mana-burst',
 ]);
 
 /**
