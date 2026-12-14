@@ -46,7 +46,14 @@ import { VfxManager } from './VfxManager';
 import { PixelFxManager, PALETTES, GROUND_EFFECT_IDS, type PaletteName } from './fx/PixelFxManager';
 import { LIGHT_CONES, calcLightConeStats } from './lightcone/types';
 import { calcRelicTotalStats } from './relic/types';
-import { SPAWN_MIN_GAP, SPAWN_PADDING, calcCharacterStats } from './constants';
+import {
+  SPAWN_MIN_GAP,
+  SPAWN_PADDING,
+  calcCharacterStats,
+  GROUND_LAYER_Z,
+  WORLD_VFX_Z,
+  DEBUG_LAYER_Z,
+} from './constants';
 import { calcTraceBonus } from './trace';
 import { validateStages } from './validateStages';
 
@@ -243,7 +250,10 @@ export class GameEngine {
     host.innerHTML = '';
     host.appendChild(canvas);
 
-    this.groundEffectLayer.zIndex = 5;
+    // 地面特效层：统一到 groundY 坐标空间。
+    // 原先写 zIndex = 5，与实体层的 248~376 不在同一尺度，靠"碰巧"排在下面。
+    // 现在给一个低于所有可行走 groundY 的固定值，语义明确：永远在地面之下。
+    this.groundEffectLayer.zIndex = GROUND_LAYER_Z;
     this.worldContainer.addChild(this.groundEffectLayer);
 
     // 2.5D 纵深：entityLayer 内部按 groundY(=worldY) 排序，特效则直接挂在
@@ -256,7 +266,8 @@ export class GameEngine {
     this.worldContainer.addChild(this.entityLayer);
 
     this.vfx = new VfxManager();
-    this.vfx.container.zIndex = 20;
+    // 飘字/普通粒子：永远浮在所有地面实体之上（WALK_MAX_Y + 200）
+    this.vfx.container.zIndex = WORLD_VFX_Z;
     this.worldContainer.addChild(this.vfx.container);
 
     // pixelfx 特效管理器：zIndex = groundY ± 0.1，与实体在同一容器内参与纵深排序
@@ -288,6 +299,7 @@ export class GameEngine {
           renderOrder,
         };
       };
+      (window as unknown as Record<string, unknown>).__bgDebug = () => this.background?.debugInfo() ?? null;
       (window as unknown as Record<string, unknown>).__fxSpawn = (id = 'impacts/hit-spark', px?: number, py?: number) => {
         const x = px ?? (this.player ? this.player.worldX : 300);
         const y = py ?? (this.player ? this.player.worldY - 40 : 260);
@@ -307,7 +319,7 @@ export class GameEngine {
       };
     }
 
-    this.debugBoundsGfx.zIndex = 9998;
+    this.debugBoundsGfx.zIndex = DEBUG_LAYER_Z;
     this.worldContainer.addChild(this.debugBoundsGfx);
 
     this.projectilePool = new ObjectPool<Graphics>(

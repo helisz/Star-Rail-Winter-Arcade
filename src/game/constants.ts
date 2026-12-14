@@ -38,6 +38,19 @@ export const WALK_Y_SPEED_RATIO = 0.45;
 export const AIR_Y_SPEED_RATIO = 0.32;
 export const DASH_Y_SPEED_RATIO = 0.28;
 
+/**
+ * 场景分层 zIndex 常量（统一在 groundY 坐标空间内）。
+ *
+ * 实体与 pixelfx 特效的 zIndex 用 worldY（248~376）直接排序，
+ * 因此固定层必须落在这个区间之外，语义才不会靠"碰巧"。
+ */
+/** 地面特效层：低于所有可行走 groundY，永远被实体踩在脚下 */
+export const GROUND_LAYER_Z = WALK_MIN_Y - 100;
+/** 世界 VFX 层（伤害飘字、普通粒子）：高于所有 groundY，永远浮在最上层 */
+export const WORLD_VFX_Z = WALK_MAX_Y + 200;
+/** 调试图形层 */
+export const DEBUG_LAYER_Z = 9998;
+
 // 移动速度全局加成 40%
 export const MOVE_SPEED_MULTIPLIER = 1.4;
 

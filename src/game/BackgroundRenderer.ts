@@ -1,4 +1,4 @@
-import { Container, Graphics } from 'pixi.js';
+import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
   BASE_HEIGHT,
   PALETTE,
@@ -17,11 +17,31 @@ interface SnowFlake {
   alpha: number;
 }
 
+/** 单张位图背景层的配置 */
+interface ImageLayerSpec {
+  /** public 下的资源路径 */
+  url: string;
+  /** 视差系数（0 = 完全不动，1 = 跟随摄像机） */
+  parallaxX: number;
+  parallaxY: number;
+  /** 绘制在容器内的 Y 偏移（世界坐标） */
+  offsetY?: number;
+  /** 额外透明度 */
+  alpha?: number;
+  /** 是否按世界宽度拉伸（false 则保持原始像素比例） */
+  stretchToWorld?: boolean;
+}
+
 /**
- * 雅利洛-VI 赛博像素三段无缝拼接背景（432px 垂直扩展，支持双轴视差滚动）：
- * - 远景雪山、极光星夜与铁卫灯塔（视差 0.22x, 0.35y）
- * - 中景废墟钢构与裂界冰晶（视差 0.58x, 0.68y）
- * - 前景护栏、宽敞雪地路面 (worldY ∈ [248, 376]) 与近景雪坡边缘 (1.0x, 1.0y)
+ * 雅利洛-VI 三图层背景（位图 + 程序化回退）。
+ *
+ * 位图分层（1-1 寒潮雪原）：
+ * - bg1 远景：雪山峡谷工业营地，视差 0.22x / 0.35y
+ * - bg2 近景：矿场栈道塔架水晶，视差 0.58x / 0.68y
+ * - bg3 地板：铁轨地面带，视差 1.0x / 1.0y，锚定可行走区
+ *
+ * 图片宽 2720 > 1-1 世界宽 1920，且左右边缘不可无缝拼接，
+ * 因此只在水平方向做「居中裁切 + 边界钳制」，不做平铺。
  */
 export class BackgroundRenderer {
   public readonly container = new Container();
@@ -30,9 +50,33 @@ export class BackgroundRenderer {
   private readonly groundLayer = new Container();
   private readonly snowGraphics = new Graphics();
 
+  /** 位图精灵（加载成功后填充） */
+  private farImage: Sprite | null = null;
+  private midImage: Sprite | null = null;
+  private groundImage: Sprite | null = null;
+
   private readonly worldWidth: number;
   private snowFlakes: SnowFlake[] = [];
   private viewportWidth = 640;
+  /** 位图是否就绪；未就绪时用程序化 Graphics 兜底 */
+  private bitmapsReady = false;
+
+  /**
+   * 位图按**世界高度**缩放（432px），而不是世界宽度。
+   * 按宽度缩放会得到 1080px 高的图，地面带直接被推出屏幕。
+   * 缩放后宽度 768 < 世界宽 1920，靠横向重复铺满。
+   */
+  private readonly IMAGE_LAYERS: {
+    far: ImageLayerSpec;
+    mid: ImageLayerSpec;
+    ground: ImageLayerSpec;
+  } = {
+    far: { url: '/bg/bg1.webp', parallaxX: 0.22, parallaxY: 0.35 },
+    mid: { url: '/bg/bg2.webp', parallaxX: 0.58, parallaxY: 0.68 },
+    // 地板层：地面带从图片 ~45% 开始。缩放到世界高度后，
+    // 让图片底部对齐 WORLD_HEIGHT，地面带自然落在可行走区之上。
+    ground: { url: '/bg/bg3.webp', parallaxX: 1.0, parallaxY: 1.0 },
+  };
 
   constructor(worldWidth: number) {
     this.worldWidth = worldWidth;
@@ -42,10 +86,96 @@ export class BackgroundRenderer {
     this.container.addChild(this.groundLayer);
     this.container.addChild(this.snowGraphics);
 
+    // 先用程序化图形保证首帧就有画面，位图加载完再替换
     this.buildFarLayer();
     this.buildMidLayer();
     this.buildGroundLayer();
     this.initSnow();
+
+    void this.loadBitmaps();
+  }
+
+  /**
+   * 异步加载三张位图并替换程序化图层。
+   *
+   * 缩放策略：按世界高度（WORLD_HEIGHT=432）对齐，保证地面带落在正确高度。
+   * 缩放后宽度约 768px，小于世界宽 1920，因此每一层横向重复铺满。
+   */
+  private async loadBitmaps(): Promise<void> {
+    const specs = this.IMAGE_LAYERS;
+
+    const load = async (spec: ImageLayerSpec): Promise<Sprite | null> => {
+      try {
+        const texture = await Assets.load<Texture>(spec.url);
+        if (!texture) return null;
+        const sp = new Sprite(texture);
+        sp.texture.source.scaleMode = 'linear';
+        // 按世界高度缩放，而不是世界宽度
+        const scale = WORLD_HEIGHT / texture.height;
+        sp.scale.set(scale);
+        sp.anchor.set(0, 0);
+        // 垂直方向：图片底部贴住世界底部，留出向上滚动的空间
+        sp.y = (spec.offsetY ?? 0) + WORLD_HEIGHT - texture.height * scale;
+        if (spec.alpha !== undefined) sp.alpha = spec.alpha;
+        return sp;
+      } catch {
+        return null;
+      }
+    };
+
+    const [far, mid, ground] = await Promise.all([
+      load(specs.far),
+      load(specs.mid),
+      load(specs.ground),
+    ]);
+
+    if (!far && !mid && !ground) return; // 全部失败，保留程序化背景
+
+    // 每层横向平铺，铺满「世界宽 + 一屏」以覆盖视差滚动余量
+    const tile = (sp: Sprite, layer: Container) => {
+      const scaledW = Math.max(1, Math.round(sp.texture.width * sp.scale.x));
+      const need = this.worldWidth + this.viewportWidth * 2;
+      const count = Math.ceil(need / scaledW) + 1;
+      for (let i = 0; i < count; i += 1) {
+        const inst = new Sprite(sp.texture);
+        inst.texture.source.scaleMode = 'linear';
+        inst.scale.copyFrom(sp.scale);
+        inst.y = sp.y;
+        inst.x = i * scaledW;
+        if (sp.alpha !== 1) inst.alpha = sp.alpha;
+        layer.addChildAt(inst, i);
+      }
+    };
+
+    if (far) {
+      this.farImage = far;
+      tile(far, this.farLayer);
+    }
+    if (mid) {
+      this.midImage = mid;
+      tile(mid, this.midLayer);
+    }
+    if (ground) {
+      this.groundImage = ground;
+      tile(ground, this.groundLayer);
+    }
+
+    // 位图就绪后，隐藏程序化底图（保留护栏等装饰太重，先整体关掉）
+    this.proceduralLayersVisible = false;
+    this.applyProceduralVisibility();
+
+    this.bitmapsReady = true;
+  }
+
+  /** 是否显示程序化 Graphics 层 */
+  private proceduralLayersVisible = true;
+
+  private applyProceduralVisibility(): void {
+    for (const layer of [this.farLayer, this.midLayer, this.groundLayer]) {
+      for (const child of layer.children) {
+        if (child instanceof Graphics) child.visible = this.proceduralLayersVisible;
+      }
+    }
   }
 
   public setViewportWidth(width: number): void {
@@ -54,13 +184,14 @@ export class BackgroundRenderer {
 
   public update(cameraX: number, cameraY: number, dt: number): void {
     // 双轴视差滚动（取整像素防止亚像素抖动）
-    this.farLayer.x = Math.round(-cameraX * 0.22);
+    // 位图比对：图片比世界宽时，偏移后要把左边缘钳到不露白
+    this.farLayer.x = Math.round(this.clampLayerX(cameraX * this.IMAGE_LAYERS.far.parallaxX, 'far'));
     this.farLayer.y = Math.round(-cameraY * 0.35);
 
-    this.midLayer.x = Math.round(-cameraX * 0.58);
+    this.midLayer.x = Math.round(this.clampLayerX(cameraX * this.IMAGE_LAYERS.mid.parallaxX, 'mid'));
     this.midLayer.y = Math.round(-cameraY * 0.68);
 
-    this.groundLayer.x = Math.round(-cameraX);
+    this.groundLayer.x = Math.round(this.clampLayerX(cameraX * 1.0, 'ground'));
     this.groundLayer.y = Math.round(-cameraY);
 
     // 飘雪更新
@@ -80,6 +211,18 @@ export class BackgroundRenderer {
         .rect(Math.round(f.x), Math.round(f.y), f.size, f.size)
         .fill({ color: 0xe6f4ff, alpha: f.alpha });
     }
+  }
+
+  /**
+   * 计算图层 X 偏移。
+   *
+   * 位图已横向平铺铺满「世界宽 + 2×视口」，因此不需要钳制：
+   * 允许的最大左移量始终小于铺满宽度。
+   */
+  private clampLayerX(scroll: number, which: 'far' | 'mid' | 'ground'): number {
+    const img = which === 'far' ? this.farImage : which === 'mid' ? this.midImage : this.groundImage;
+    if (!img) return -scroll;
+    return -scroll;
   }
 
   private buildFarLayer(): void {
@@ -236,5 +379,36 @@ export class BackgroundRenderer {
         alpha: 0.35 + Math.random() * 0.45,
       });
     }
+  }
+
+  /** 位图是否已加载（调试用） */
+  public get isBitmapMode(): boolean {
+    return this.bitmapsReady;
+  }
+
+  /** 调试快照：三层位图的实际位置/尺寸/可见性 */
+  public debugInfo() {
+    const info = (name: string, layer: Container, img: Sprite | null) => ({
+      name,
+      hasImage: !!img,
+      x: Math.round(layer.x),
+      y: Math.round(layer.y),
+      imgX: img ? Math.round(img.x) : null,
+      imgY: img ? Math.round(img.y) : null,
+      imgW: img ? Math.round(img.texture.width * img.scale.x) : null,
+      imgH: img ? Math.round(img.texture.height * img.scale.y) : null,
+      alpha: img ? img.alpha : null,
+      visible: layer.visible,
+    });
+    return {
+      bitmapsReady: this.bitmapsReady,
+      worldWidth: this.worldWidth,
+      viewportWidth: this.viewportWidth,
+      layers: [
+        info('far', this.farLayer, this.farImage),
+        info('mid', this.midLayer, this.midImage),
+        info('ground', this.groundLayer, this.groundImage),
+      ],
+    };
   }
 }
