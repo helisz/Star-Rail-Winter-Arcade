@@ -1,0 +1,898 @@
+{
+  "everwinter_shade": {
+    "canvasSize": 256,
+    "refHeight": 184,
+    "clips": {
+      "idle": [
+        {
+          "file": "idle_0.png",
+          "footY": 224,
+          "centerX": 129,
+          "height": 185
+        },
+        {
+          "file": "idle_1.png",
+          "footY": 218,
+          "centerX": 127,
+          "height": 183
+        },
+        {
+          "file": "idle_2.png",
+          "footY": 229,
+          "centerX": 124,
+          "height": 182
+        },
+        {
+          "file": "idle_3.png",
+          "footY": 225,
+          "centerX": 128,
+          "height": 184
+        }
+      ],
+      "move": [
+        {
+          "file": "move_0.png",
+          "footY": 232,
+          "centerX": 133,
+          "height": 190
+        },
+        {
+          "file": "move_1.png",
+          "footY": 232,
+          "centerX": 133,
+          "height": 189
+        },
+        {
+          "file": "move_2.png",
+          "footY": 231,
+          "centerX": 130,
+          "height": 184
+        },
+        {
+          "file": "move_3.png",
+          "footY": 234,
+          "centerX": 134,
+          "height": 186
+        }
+      ],
+      "attack": [
+        {
+          "file": "attack_0.png",
+          "footY": 234,
+          "centerX": 108,
+          "height": 207
+        },
+        {
+          "file": "attack_1.png",
+          "footY": 234,
+          "centerX": 102,
+          "height": 211
+        },
+        {
+          "file": "attack_2.png",
+          "footY": 234,
+          "centerX": 129,
+          "height": 184
+        },
+        {
+          "file": "attack_3.png",
+          "footY": 234,
+          "centerX": 125,
+          "height": 177
+        }
+      ],
+      "hurt": [
+        {
+          "file": "hurt_0.png",
+          "footY": 233,
+          "centerX": 135,
+          "height": 195
+        },
+        {
+          "file": "hurt_1.png",
+          "footY": 234,
+          "centerX": 144,
+          "height": 182
+        }
+      ],
+      "dead": [
+        {
+          "file": "dead_0.png",
+          "footY": 236,
+          "centerX": 123,
+          "height": 166
+        },
+        {
+          "file": "dead_1.png",
+          "footY": 237,
+          "centerX": 125,
+          "height": 151
+        }
+      ]
+    }
+  },
+  "frostspawn": {
+    "canvasSize": 256,
+    "refHeight": 166,
+    "clips": {
+      "idle": [
+        {
+          "file": "idle_0.png",
+          "footY": 214,
+          "centerX": 125,
+          "height": 165
+        },
+        {
+          "file": "idle_1.png",
+          "footY": 207,
+          "centerX": 123,
+          "height": 164
+        },
+        {
+          "file": "idle_2.png",
+          "footY": 226,
+          "centerX": 124,
+          "height": 195
+        },
+        {
+          "file": "idle_3.png",
+          "footY": 214,
+          "centerX": 123,
+          "height": 166
+        }
+      ],
+      "move": [
+        {
+          "file": "move_0.png",
+          "footY": 211,
+          "centerX": 125,
+          "height": 164
+        },
+        {
+          "file": "move_1.png",
+          "footY": 195,
+          "centerX": 114,
+          "height": 139
+        },
+        {
+          "file": "move_2.png",
+          "footY": 196,
+          "centerX": 119,
+          "height": 140
+        },
+        {
+          "file": "move_3.png",
+          "footY": 213,
+          "centerX": 123,
+          "height": 165
+        }
+      ],
+      "attack": [
+        {
+          "file": "attack_0.png",
+          "footY": 203,
+          "centerX": 116,
+          "height": 151
+        },
+        {
+          "file": "attack_1.png",
+          "footY": 206,
+          "centerX": 114,
+          "height": 155
+        },
+        {
+          "file": "attack_2.png",
+          "footY": 206,
+          "centerX": 127,
+          "height": 156
+        },
+        {
+          "file": "attack_3.png",
+          "footY": 214,
+          "centerX": 125,
+          "height": 164
+        }
+      ],
+      "hurt": [
+        {
+          "file": "hurt_0.png",
+          "footY": 214,
+          "centerX": 120,
+          "height": 166
+        },
+        {
+          "file": "hurt_1.png",
+          "footY": 210,
+          "centerX": 131,
+          "height": 171
+        }
+      ],
+      "dead": [
+        {
+          "file": "dead_0.png",
+          "footY": 215,
+          "centerX": 120,
+          "height": 175
+        },
+        {
+          "file": "dead_1.png",
+          "footY": 214,
+          "centerX": 116,
+          "height": 172
+        }
+      ]
+    }
+  },
+  "silvermane_guard": {
+    "canvasSize": 256,
+    "refHeight": 233,
+    "clips": {
+      "idle": [
+        {
+          "file": "idle_0.png",
+          "footY": 248,
+          "centerX": 128,
+          "height": 233
+        },
+        {
+          "file": "idle_1.png",
+          "footY": 248,
+          "centerX": 128,
+          "height": 233
+        },
+        {
+          "file": "idle_2.png",
+          "footY": 248,
+          "centerX": 128,
+          "height": 233
+        },
+        {
+          "file": "idle_3.png",
+          "footY": 248,
+          "centerX": 128,
+          "height": 233
+        }
+      ],
+      "move": [
+        {
+          "file": "move_0.png",
+          "footY": 248,
+          "centerX": 131,
+          "height": 207
+        },
+        {
+          "file": "move_1.png",
+          "footY": 248,
+          "centerX": 132,
+          "height": 208
+        },
+        {
+          "file": "move_2.png",
+          "footY": 247,
+          "centerX": 130,
+          "height": 204
+        },
+        {
+          "file": "move_3.png",
+          "footY": 248,
+          "centerX": 132,
+          "height": 206
+        }
+      ],
+      "attack": [
+        {
+          "file": "attack_0.png",
+          "footY": 248,
+          "centerX": 110,
+          "height": 200
+        },
+        {
+          "file": "attack_1.png",
+          "footY": 248,
+          "centerX": 126,
+          "height": 200
+        },
+        {
+          "file": "attack_2.png",
+          "footY": 248,
+          "centerX": 127,
+          "height": 197
+        },
+        {
+          "file": "attack_3.png",
+          "footY": 248,
+          "centerX": 128,
+          "height": 200
+        }
+      ],
+      "hurt": [
+        {
+          "file": "hurt_0.png",
+          "footY": 247,
+          "centerX": 126,
+          "height": 202
+        },
+        {
+          "file": "hurt_1.png",
+          "footY": 247,
+          "centerX": 122,
+          "height": 199
+        }
+      ],
+      "dead": [
+        {
+          "file": "dead_0.png",
+          "footY": 250,
+          "centerX": 114,
+          "height": 229
+        },
+        {
+          "file": "dead_1.png",
+          "footY": 246,
+          "centerX": 115,
+          "height": 144
+        }
+      ]
+    }
+  },
+  "automaton_hound": {
+    "canvasSize": 256,
+    "refHeight": 128,
+    "clips": {
+      "idle": [
+        {
+          "file": "idle_0.png",
+          "footY": 217,
+          "centerX": 125,
+          "height": 127
+        },
+        {
+          "file": "idle_1.png",
+          "footY": 217,
+          "centerX": 126,
+          "height": 130
+        },
+        {
+          "file": "idle_2.png",
+          "footY": 217,
+          "centerX": 127,
+          "height": 136
+        },
+        {
+          "file": "idle_3.png",
+          "footY": 217,
+          "centerX": 125,
+          "height": 124
+        }
+      ],
+      "move": [
+        {
+          "file": "move_0.png",
+          "footY": 213,
+          "centerX": 127,
+          "height": 130
+        },
+        {
+          "file": "move_1.png",
+          "footY": 199,
+          "centerX": 128,
+          "height": 121
+        },
+        {
+          "file": "move_2.png",
+          "footY": 216,
+          "centerX": 129,
+          "height": 127
+        },
+        {
+          "file": "move_3.png",
+          "footY": 215,
+          "centerX": 127,
+          "height": 129
+        }
+      ],
+      "attack": [
+        {
+          "file": "attack_0.png",
+          "footY": 218,
+          "centerX": 125,
+          "height": 117
+        },
+        {
+          "file": "attack_1.png",
+          "footY": 207,
+          "centerX": 127,
+          "height": 147
+        },
+        {
+          "file": "attack_2.png",
+          "footY": 218,
+          "centerX": 124,
+          "height": 122
+        },
+        {
+          "file": "attack_3.png",
+          "footY": 218,
+          "centerX": 124,
+          "height": 124
+        }
+      ],
+      "hurt": [
+        {
+          "file": "hurt_0.png",
+          "footY": 217,
+          "centerX": 122,
+          "height": 168
+        },
+        {
+          "file": "hurt_1.png",
+          "footY": 220,
+          "centerX": 123,
+          "height": 137
+        }
+      ],
+      "dead": [
+        {
+          "file": "dead_0.png",
+          "footY": 221,
+          "centerX": 122,
+          "height": 108
+        },
+        {
+          "file": "dead_1.png",
+          "footY": 224,
+          "centerX": 127,
+          "height": 87
+        }
+      ]
+    }
+  },
+  "automaton_beetle": {
+    "canvasSize": 256,
+    "refHeight": 180,
+    "clips": {
+      "idle": [
+        {
+          "file": "idle_0.png",
+          "footY": 228,
+          "centerX": 127,
+          "height": 180
+        },
+        {
+          "file": "idle_1.png",
+          "footY": 228,
+          "centerX": 127,
+          "height": 180
+        },
+        {
+          "file": "idle_2.png",
+          "footY": 229,
+          "centerX": 127,
+          "height": 181
+        },
+        {
+          "file": "idle_3.png",
+          "footY": 228,
+          "centerX": 128,
+          "height": 181
+        }
+      ],
+      "move": [
+        {
+          "file": "move_0.png",
+          "footY": 229,
+          "centerX": 130,
+          "height": 179
+        },
+        {
+          "file": "move_1.png",
+          "footY": 230,
+          "centerX": 133,
+          "height": 184
+        },
+        {
+          "file": "move_2.png",
+          "footY": 229,
+          "centerX": 133,
+          "height": 178
+        },
+        {
+          "file": "move_3.png",
+          "footY": 229,
+          "centerX": 133,
+          "height": 181
+        }
+      ],
+      "attack": [
+        {
+          "file": "attack_0.png",
+          "footY": 231,
+          "centerX": 127,
+          "height": 183
+        },
+        {
+          "file": "attack_1.png",
+          "footY": 231,
+          "centerX": 126,
+          "height": 183
+        },
+        {
+          "file": "attack_2.png",
+          "footY": 231,
+          "centerX": 144,
+          "height": 183
+        },
+        {
+          "file": "attack_3.png",
+          "footY": 231,
+          "centerX": 125,
+          "height": 194
+        }
+      ],
+      "hurt": [
+        {
+          "file": "hurt_0.png",
+          "footY": 232,
+          "centerX": 122,
+          "height": 200
+        },
+        {
+          "file": "hurt_1.png",
+          "footY": 224,
+          "centerX": 122,
+          "height": 192
+        }
+      ],
+      "dead": [
+        {
+          "file": "dead_0.png",
+          "footY": 224,
+          "centerX": 126,
+          "height": 191
+        },
+        {
+          "file": "dead_1.png",
+          "footY": 209,
+          "centerX": 125,
+          "height": 146
+        }
+      ]
+    }
+  },
+  "automaton_grizzly": {
+    "canvasSize": 256,
+    "refHeight": 241,
+    "clips": {
+      "idle": [
+        {
+          "file": "idle_0.png",
+          "footY": 247,
+          "centerX": 126,
+          "height": 236
+        },
+        {
+          "file": "idle_1.png",
+          "footY": 247,
+          "centerX": 128,
+          "height": 246
+        },
+        {
+          "file": "idle_2.png",
+          "footY": 247,
+          "centerX": 128,
+          "height": 247
+        },
+        {
+          "file": "idle_3.png",
+          "footY": 247,
+          "centerX": 125,
+          "height": 233
+        }
+      ],
+      "move": [
+        {
+          "file": "move_0.png",
+          "footY": 245,
+          "centerX": 129,
+          "height": 239
+        },
+        {
+          "file": "move_1.png",
+          "footY": 245,
+          "centerX": 130,
+          "height": 243
+        },
+        {
+          "file": "move_2.png",
+          "footY": 245,
+          "centerX": 129,
+          "height": 243
+        },
+        {
+          "file": "move_3.png",
+          "footY": 245,
+          "centerX": 129,
+          "height": 235
+        }
+      ],
+      "attack": [
+        {
+          "file": "attack_0.png",
+          "footY": 248,
+          "centerX": 123,
+          "height": 233
+        },
+        {
+          "file": "attack_1.png",
+          "footY": 248,
+          "centerX": 128,
+          "height": 241
+        },
+        {
+          "file": "attack_2.png",
+          "footY": 249,
+          "centerX": 129,
+          "height": 219
+        },
+        {
+          "file": "attack_3.png",
+          "footY": 248,
+          "centerX": 130,
+          "height": 223
+        }
+      ],
+      "hurt": [
+        {
+          "file": "hurt_0.png",
+          "footY": 248,
+          "centerX": 129,
+          "height": 224
+        },
+        {
+          "file": "hurt_1.png",
+          "footY": 247,
+          "centerX": 129,
+          "height": 206
+        }
+      ],
+      "dead": [
+        {
+          "file": "dead_0.png",
+          "footY": 246,
+          "centerX": 127,
+          "height": 204
+        },
+        {
+          "file": "dead_1.png",
+          "footY": 249,
+          "centerX": 126,
+          "height": 164
+        }
+      ]
+    }
+  },
+  "boss_svarog": {
+    "canvasSize": 256,
+    "refHeight": 226,
+    "clips": {
+      "idle": [
+        {
+          "file": "idle_0.png",
+          "footY": 249,
+          "centerX": 126,
+          "height": 226
+        },
+        {
+          "file": "idle_1.png",
+          "footY": 249,
+          "centerX": 128,
+          "height": 228
+        },
+        {
+          "file": "idle_2.png",
+          "footY": 249,
+          "centerX": 124,
+          "height": 218
+        },
+        {
+          "file": "idle_3.png",
+          "footY": 249,
+          "centerX": 126,
+          "height": 226
+        }
+      ],
+      "move": [
+        {
+          "file": "move_0.png",
+          "footY": 248,
+          "centerX": 123,
+          "height": 221
+        },
+        {
+          "file": "move_1.png",
+          "footY": 249,
+          "centerX": 127,
+          "height": 222
+        },
+        {
+          "file": "move_2.png",
+          "footY": 249,
+          "centerX": 127,
+          "height": 219
+        },
+        {
+          "file": "move_3.png",
+          "footY": 248,
+          "centerX": 122,
+          "height": 214
+        }
+      ],
+      "attack": [
+        {
+          "file": "attack_0.png",
+          "footY": 249,
+          "centerX": 134,
+          "height": 222
+        },
+        {
+          "file": "attack_1.png",
+          "footY": 249,
+          "centerX": 134,
+          "height": 226
+        },
+        {
+          "file": "attack_2.png",
+          "footY": 249,
+          "centerX": 132,
+          "height": 227
+        },
+        {
+          "file": "attack_3.png",
+          "footY": 249,
+          "centerX": 124,
+          "height": 219
+        }
+      ],
+      "hurt": [
+        {
+          "file": "hurt_0.png",
+          "footY": 250,
+          "centerX": 125,
+          "height": 225
+        },
+        {
+          "file": "hurt_1.png",
+          "footY": 249,
+          "centerX": 118,
+          "height": 217
+        }
+      ],
+      "dead": [
+        {
+          "file": "dead_0.png",
+          "footY": 247,
+          "centerX": 111,
+          "height": 172
+        },
+        {
+          "file": "dead_1.png",
+          "footY": 246,
+          "centerX": 108,
+          "height": 165
+        }
+      ]
+    }
+  },
+  "boss_cocolia": {
+    "canvasSize": 256,
+    "refHeight": 197,
+    "clips": {
+      "idle": [
+        {
+          "file": "idle_0.png",
+          "footY": 232,
+          "centerX": 129,
+          "height": 198
+        },
+        {
+          "file": "idle_1.png",
+          "footY": 237,
+          "centerX": 130,
+          "height": 194
+        },
+        {
+          "file": "idle_2.png",
+          "footY": 231,
+          "centerX": 129,
+          "height": 196
+        },
+        {
+          "file": "idle_3.png",
+          "footY": 229,
+          "centerX": 129,
+          "height": 198
+        }
+      ],
+      "move": [
+        {
+          "file": "move_0.png",
+          "footY": 231,
+          "centerX": 142,
+          "height": 194
+        },
+        {
+          "file": "move_1.png",
+          "footY": 230,
+          "centerX": 144,
+          "height": 195
+        },
+        {
+          "file": "move_2.png",
+          "footY": 256,
+          "centerX": 144,
+          "height": 220
+        },
+        {
+          "file": "move_3.png",
+          "footY": 233,
+          "centerX": 133,
+          "height": 196
+        }
+      ],
+      "attack": [
+        {
+          "file": "attack_0.png",
+          "footY": 236,
+          "centerX": 127,
+          "height": 191
+        },
+        {
+          "file": "attack_1.png",
+          "footY": 240,
+          "centerX": 130,
+          "height": 215
+        },
+        {
+          "file": "attack_2.png",
+          "footY": 249,
+          "centerX": 113,
+          "height": 249
+        },
+        {
+          "file": "attack_3.png",
+          "footY": 237,
+          "centerX": 135,
+          "height": 201
+        }
+      ],
+      "hurt": [
+        {
+          "file": "hurt_0.png",
+          "footY": 234,
+          "centerX": 125,
+          "height": 206
+        },
+        {
+          "file": "hurt_1.png",
+          "footY": 232,
+          "centerX": 136,
+          "height": 166
+        }
+      ],
+      "dead": [
+        {
+          "file": "dead_0.png",
+          "footY": 235,
+          "centerX": 127,
+          "height": 194
+        },
+        {
+          "file": "dead_1.png",
+          "footY": 237,
+          "centerX": 148,
+          "height": 165
+        }
+      ]
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useGameUIStore } from '../store/useGameUIStore';
+import { kitBtnStyle, kitHeaderRibbonStyle, kitOrnatePanelStyle, kitTopBarStyle } from './uiKit';
 
 type AchievementType = 'battle' | 'collect' | 'hidden';
 
@@ -189,28 +190,35 @@ export const AchievementScreen: React.FC<{ onClose: () => void }> = ({ onClose }
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80">
-      <div className="w-[92%] h-[88%] bg-[#2B303A] border-2 border-[#C9A66B] flex flex-col">
-        <div className="flex items-center justify-between p-3 border-b border-[#C9A66B]/30">
+      <div className="w-[92%] h-[88%] flex flex-col" style={kitOrnatePanelStyle()}>
+        <div className="flex items-center justify-between p-2.5 border-b border-[#C9A66B]/30">
           <button
             onClick={onClose}
-            className="px-3 py-1.5 bg-[#2A7B76] text-white text-xs font-bold active:scale-95"
+            className="px-3 py-1 text-white text-xs font-bold cursor-pointer active:scale-105 active:brightness-125"
+            style={kitBtnStyle('teal')}
           >
             ← 返回
           </button>
-          <div className="text-base font-bold text-[#F2D18B]">成就</div>
-          <div className="text-[10px] text-slate-400">
+          <div
+            className="px-10 py-1 text-sm font-bold text-[#F2D18B] tracking-widest"
+            style={kitHeaderRibbonStyle()}
+          >
+            成就勋章
+          </div>
+          <div className="text-[10px] text-slate-300 px-2 py-0.5" style={kitTopBarStyle()}>
             已领取 {claimedCount}/{ACHIEVEMENT_DEFS.length}
           </div>
         </div>
 
-        <div className="flex border-b border-[#C9A66B]/30">
+        <div className="flex gap-1.5 px-3 py-1.5 border-b border-[#C9A66B]/20">
           {(['all', 'battle', 'collect', 'hidden'] as const).map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`flex-1 py-1.5 text-xs font-bold ${
-                filter === f ? 'bg-[#2A7B76] text-white' : 'bg-[#1a1d24] text-slate-400'
+              className={`flex-1 py-1 text-xs font-bold cursor-pointer active:brightness-125 ${
+                filter === f ? 'text-white' : 'text-slate-300'
               }`}
+              style={kitBtnStyle(filter === f ? 'teal' : 'dark')}
             >
               {f === 'all' ? '全部' : f === 'battle' ? '战斗' : f === 'collect' ? '收集' : '隐藏'}
             </button>
@@ -222,13 +230,8 @@ export const AchievementScreen: React.FC<{ onClose: () => void }> = ({ onClose }
             {rows.map(({ def, progress, completed, claimed: isClaimed }) => (
               <div
                 key={def.id}
-                className={`p-2.5 border-2 ${
-                  isClaimed
-                    ? 'border-emerald-600 bg-emerald-900/20'
-                    : completed
-                      ? 'border-[#C9A66B] bg-[#C9A66B]/10'
-                      : 'border-slate-600 bg-slate-800/50'
-                }`}
+                className="p-2.5"
+                style={kitTopBarStyle()}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -242,13 +245,14 @@ export const AchievementScreen: React.FC<{ onClose: () => void }> = ({ onClose }
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-[10px] text-[#C9A66B] font-bold">
+                    <div className="text-[10px] text-[#F2D18B] font-bold">
                       星琼 ×{def.reward}
                     </div>
                     {completed && !isClaimed && (
                       <button
                         onClick={() => handleClaim(def.id, def.reward)}
-                        className="mt-1 px-3 py-0.5 bg-[#C9A66B] text-black font-bold text-[10px] active:scale-95"
+                        className="mt-1 px-3 py-0.5 text-[#1a1408] font-bold text-[10px] cursor-pointer active:scale-105 active:brightness-125"
+                        style={kitBtnStyle('gold')}
                       >
                         领取
                       </button>
@@ -258,9 +262,9 @@ export const AchievementScreen: React.FC<{ onClose: () => void }> = ({ onClose }
                     )}
                   </div>
                 </div>
-                <div className="mt-1.5 h-1 bg-slate-700 overflow-hidden">
+                <div className="mt-1.5 h-1.5 bg-[#0e1218] border border-slate-600 overflow-hidden">
                   <div
-                    className="h-full bg-[#2A7B76] transition-all"
+                    className="h-full bg-[#48B8B0] transition-all"
                     style={{ width: `${(progress / def.maxProgress) * 100}%` }}
                   />
                 </div>

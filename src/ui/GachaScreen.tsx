@@ -3,6 +3,7 @@ import { AudioManager } from '../game/AudioManager';
 import { useGameUIStore } from '../store/useGameUIStore';
 import { LIGHT_CONES } from '../game/lightcone/types';
 import type { GachaResult } from '../game/gacha/GachaSystem';
+import { kitBtnStyle, kitCardStyle, kitHeaderRibbonStyle, kitOrnatePanelStyle, kitTopBarStyle } from './uiKit';
 
 type BannerType = 'limited' | 'standard' | 'beginner' | 'history';
 
@@ -89,21 +90,27 @@ export function GachaScreen() {
             AudioManager.playSfx('ui_click');
             setScreen('TITLE');
           }}
-          className="pixel-btn-jade px-3 py-1 text-xs font-bold text-white"
+          className="px-3 py-1 text-xs font-bold text-white cursor-pointer active:scale-105 active:brightness-125"
+          style={kitBtnStyle('teal')}
         >
           ← 返回
         </button>
-        <div className="text-sm font-bold text-[#F2D18B]">光锥跃迁</div>
-        <div className="flex items-center gap-2 text-[10px]">
-          <span className="text-[#F2D18B]">✦ {stellarJade}</span>
-          <span className="text-[#C9A66B]">◈ {credits}</span>
+        <div
+          className="px-10 py-1 text-sm font-bold text-[#F2D18B] tracking-widest"
+          style={kitHeaderRibbonStyle()}
+        >
+          光锥跃迁
+        </div>
+        <div className="flex items-center gap-2 text-[10px] px-2 py-0.5" style={kitTopBarStyle()}>
+          <span className="text-[#F2D18B] font-bold">✦ {stellarJade}</span>
+          <span className="text-[#C9A66B] font-bold">◈ {credits}</span>
         </div>
       </div>
 
       {/* 主内容区 */}
       <div className="flex-1 flex overflow-hidden">
         {/* 左侧卡池切换 */}
-        <div className="w-20 flex flex-col gap-1 p-1 border-r border-slate-700">
+        <div className="w-22 flex flex-col gap-1.5 p-1.5 border-r border-slate-700">
           {(['limited', 'standard', 'beginner', 'history'] as BannerType[]).map((banner) => {
             if (banner === 'beginner' && beginnerUsed) return null;
             const isActive = activeBanner === banner;
@@ -125,11 +132,10 @@ export function GachaScreen() {
                     setActiveBanner(banner);
                   }
                 }}
-                className={`relative py-2 px-1 text-[10px] font-bold rounded border-2 ${
-                  isActive
-                    ? 'border-[#C9A66B] bg-[#23323b] text-[#F2D18B]'
-                    : 'border-[#333c4a] bg-[#1f242e] text-slate-300'
+                className={`relative py-1.5 px-1 text-[10px] font-bold cursor-pointer ${
+                  isActive ? 'text-[#1a1408]' : 'text-slate-200'
                 }`}
+                style={kitBtnStyle(isActive ? 'gold' : 'dark')}
               >
                 {labels[banner]}
                 {banner === 'limited' && (
@@ -164,7 +170,8 @@ export function GachaScreen() {
                   return (
                     <div
                       key={idx}
-                      className={`relative border-2 rounded-lg p-2 text-center ${getRarityColor(lc.rarity)} ${getRarityBg(lc.rarity)} ${getRarityGlow(lc.rarity)}`}
+                      className={`relative p-2 text-center ${getRarityColor(lc.rarity)} ${getRarityGlow(lc.rarity)}`}
+                      style={kitCardStyle()}
                     >
                       {result.isNew && (
                         <div className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[7px] px-1 py-0.5 rounded font-bold">
@@ -193,14 +200,16 @@ export function GachaScreen() {
                   type="button"
                   onClick={() => handlePull(results.length === 1 ? 1 : 10)}
                   disabled={isAnimating || stellarJade < (results.length === 1 ? 160 : 1600)}
-                  className="pixel-btn-jade px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                  className="px-4 py-1.5 text-xs font-bold text-[#1a1408] disabled:opacity-50 cursor-pointer"
+                  style={kitBtnStyle('gold')}
                 >
                   再跃迁{results.length === 1 ? '1' : '10'}次
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowResults(false)}
-                  className="pixel-btn px-4 py-2 text-xs font-bold text-[#F2D18B]"
+                  className="px-4 py-1.5 text-xs font-bold text-slate-200 cursor-pointer"
+                  style={kitBtnStyle('dark')}
                 >
                   确认返回
                 </button>
@@ -260,7 +269,7 @@ export function GachaScreen() {
               </div>
 
               {/* 保底信息 */}
-              <div className="bg-[#1b2029] rounded border border-[#2A7B76]/50 p-2 mb-2">
+              <div className="p-2 mb-2" style={kitTopBarStyle()}>
                 <div className="text-[9px] text-slate-300 space-y-0.5">
                   <div>◆ 50次内必出5★（当前: {pity5Star}/50）</div>
                   <div>◆ 10次内必出4★或以上（当前: {pity4Star}/10）</div>
@@ -274,22 +283,24 @@ export function GachaScreen() {
                   type="button"
                   disabled={isAnimating || stellarJade < 160}
                   onClick={() => handlePull(1)}
-                  className="flex-1 py-3 bg-[#2A7B76] text-white text-xs font-bold rounded disabled:opacity-50"
+                  className="flex-1 py-2 text-white text-xs font-bold disabled:opacity-50 cursor-pointer active:scale-[1.02] active:brightness-125"
+                  style={kitBtnStyle('teal')}
                 >
                   跃迁 1次
-                  <div className="text-[9px] opacity-75">160 星琼</div>
+                  <div className="text-[9px] opacity-85">160 星琼</div>
                 </button>
                 <button
                   type="button"
                   disabled={isAnimating || stellarJade < (activeBanner === 'beginner' ? 1280 : 1600)}
                   onClick={() => handlePull(10)}
-                  className="flex-1 py-3 bg-[#C9A66B] text-black text-xs font-bold rounded disabled:opacity-50 relative"
+                  className="flex-1 py-2 text-[#1a1408] text-xs font-bold disabled:opacity-50 relative cursor-pointer active:scale-[1.02] active:brightness-125"
+                  style={kitBtnStyle('gold')}
                 >
-                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 bg-[#F2D18B] text-black text-[7px] px-1 rounded">
+                  <div className="absolute -top-2 left-1/2 -translate-x-1/2 bg-[#F2D18B] text-black text-[7px] px-1 font-black">
                     必出4★+
                   </div>
                   跃迁 10次
-                  <div className="text-[9px] opacity-75">
+                  <div className="text-[9px] opacity-85">
                     {activeBanner === 'beginner' ? '1280' : '1600'} 星琼
                   </div>
                 </button>
@@ -313,7 +324,7 @@ export function GachaScreen() {
       {/* 历史记录弹窗 */}
       {showHistory && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="bg-[#1b2029] border-2 border-[#C9A66B] rounded-lg p-4 max-w-sm w-full max-h-[70vh] overflow-y-auto">
+          <div className="p-4 max-w-sm w-full max-h-[70vh] overflow-y-auto" style={kitOrnatePanelStyle()}>
             <div className="flex justify-between items-center mb-3">
               <h3 className="text-sm font-bold text-[#F2D18B]">跃迁历史</h3>
               <button

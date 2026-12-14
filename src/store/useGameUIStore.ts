@@ -226,14 +226,20 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
   selectStage: (stageId) => set({ selectedStageId: stageId }),
 
   toggleSquadMember: (id) => {
-    const current = get().selectedSquadIds;
-    if (current.includes(id)) {
-      if (current.length <= 1) return;
-      set({ selectedSquadIds: current.filter((item) => item !== id) });
-    } else if (current.length < 3) {
-      set({ selectedSquadIds: [...current, id] });
-    } else {
-      set({ selectedSquadIds: [current[0], current[1], id] });
+    // 出战小队规则：开拓者必选，丹恒/三月七可选可不选，其余角色锁定
+    if (id === 'trailblazer') return;
+    if (id !== 'danheng' && id !== 'march7th') return;
+    const current = get().selectedSquadIds.filter(
+      (item) => item === 'trailblazer' || item === 'danheng' || item === 'march7th'
+    );
+    const withTrailblazer: CharacterId[] = current.includes('trailblazer')
+      ? current
+      : ['trailblazer', ...current];
+
+    if (withTrailblazer.includes(id)) {
+      set({ selectedSquadIds: withTrailblazer.filter((item) => item !== id) });
+    } else if (withTrailblazer.length < 3) {
+      set({ selectedSquadIds: [...withTrailblazer, id] });
     }
   },
 
@@ -251,8 +257,12 @@ export const useGameUIStore = create<GameUIStore>((set, get) => ({
   startBattle: (stageId) => {
     const targetStageId = stageId ?? get().selectedStageId;
     const stage = STAGES.find((s) => s.id === targetStageId) ?? STAGES[0];
-    const squadIds =
-      get().selectedSquadIds.length === 3 ? get().selectedSquadIds : [...DEFAULT_SQUAD];
+    const filtered = get().selectedSquadIds.filter(
+      (id) => id === 'trailblazer' || id === 'danheng' || id === 'march7th'
+    );
+    const squadIds: CharacterId[] = filtered.includes('trailblazer')
+      ? filtered
+      : ['trailblazer', ...filtered.slice(0, 2)];
     const battleItems = get().loadoutItems.map((s) => ({ ...s }));
 
     set((state) => ({

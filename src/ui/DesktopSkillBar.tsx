@@ -7,8 +7,10 @@
  * 风格对齐现有 UI：深底 #2B303A + 金色描边 #c89b3c + 青色强调 #48B8B0。
  */
 
+import { MAX_ENERGY } from '../game/constants';
 import type { InputManager } from '../game/InputManager';
 import type { InputAction } from '../game/types';
+import { useGameUIStore } from '../store/useGameUIStore';
 
 interface DesktopSkillBarProps {
   /** 主动技能槽（不含普攻） */
@@ -107,7 +109,6 @@ export function buildDefaultSkillSlots(): DesktopSkillSlot[] {
       color: '#48B8B0',
       bgColor: '#1d4c49',
       borderColor: '#2a7b76',
-      charges: 3,
     },
     {
       action: 'SKILL2',
@@ -126,7 +127,6 @@ export function buildDefaultSkillSlots(): DesktopSkillSlot[] {
       color: '#48B8B0',
       bgColor: '#25323d',
       borderColor: '#2a7b76',
-      charges: 2,
     },
     {
       action: 'JUMP',
@@ -160,6 +160,14 @@ export function DesktopSkillBar({
   skill2Cooldown = 0,
   skill2CooldownMax = 1,
 }: DesktopSkillBarProps) {
+  const sp = useGameUIStore((s) => s.sp);
+  const currentCharacter = useGameUIStore((s) => s.currentCharacter);
+  const activeSquad = useGameUIStore((s) => s.activeSquad);
+  const infiniteResources = useGameUIStore((s) => s.devFlags.infiniteResources);
+  const activeMember = activeSquad.find((m) => m.id === currentCharacter) ?? activeSquad[0];
+  const ultReady =
+    infiniteResources || ((activeMember?.alive ?? false) && (activeMember?.energy ?? 0) >= MAX_ENERGY);
+
   const press = (action: InputAction, down: boolean) => {
     inputManager?.setVirtualAction(action, down);
   };
@@ -170,7 +178,6 @@ export function DesktopSkillBar({
       style={{ right: 24, bottom: 24, gap: GAP }}
     >
       {skills.map((slot) => {
-        // 冷却遮罩：skill2 用真实剩余时间，其余用传入的 ratio
         const liveRatio =
           slot.action === 'SKILL2' && skill2CooldownMax > 0
             ? Math.max(0, Math.min(1, skill2Cooldown / skill2CooldownMax))
@@ -178,6 +185,10 @@ export function DesktopSkillBar({
         const onCooldown = liveRatio > 0.001;
         const cdSeconds =
           slot.action === 'SKILL2' && onCooldown ? Math.ceil(skill2Cooldown) : 0;
+        const isSkillUnavailable = slot.action === 'SKILL' && !infiniteResources && sp < 1;
+        const isUltUnavailable = slot.action === 'ULTIMATE' && !ultReady;
+        const isDisabledVisual = onCooldown || isSkillUnavailable || isUltUnavailable;
+        const liveCharges = slot.action === 'SKILL' ? sp : slot.charges;
 
         return (
           <div key={slot.action} className="relative pointer-events-auto select-none">
@@ -194,26 +205,27 @@ export function DesktopSkillBar({
                 press(slot.action, false);
               }}
               onPointerCancel={() => press(slot.action, false)}
-              className="relative flex items-center justify-center transition-transform active:scale-95"
+              className={`relative flex items-center justify-center transition-all active:scale-110 active:brightness-125 ${
+                slot.action === 'ULTIMATE' && ultReady ? 'animate-pulse' : ''
+              }`}
               style={{
                 width: CELL,
                 height: CELL,
-                borderRadius: 8,
-                border: `2px solid ${onCooldown ? '#4a4f5a' : slot.borderColor}`,
-                // 内部半透明、边框保持实色
-                background: `linear-gradient(160deg, ${slot.bgColor}8C, rgba(22,25,32,0.55))`,
-                boxShadow: onCooldown
+                borderRadius: 0,
+                border: `2px solid ${isDisabledVisual ? '#4a4f5a' : slot.borderColor}`,
+                background: `linear-gradient(160deg, ${slot.bgColor}CC, rgba(22,25,32,0.82))`,
+                boxShadow: isDisabledVisual
                   ? 'inset 0 0 8px rgba(0,0,0,0.8)'
-                  : `inset 0 0 8px rgba(0,0,0,0.6), 0 2px 8px rgba(0,0,0,0.45), 0 0 10px ${slot.color}28`,
-                color: onCooldown ? '#5b6270' : slot.color,
-                filter: onCooldown ? 'grayscale(0.8)' : 'none',
+                  : `inset 0 0 0 1px rgba(201,166,107,0.3), 0 3px 0 #101318, 0 0 10px ${slot.color}28`,
+                color: isDisabledVisual ? '#5b6270' : slot.color,
+                filter: isDisabledVisual ? 'grayscale(0.8)' : 'none',
               }}
             >
-              {/* 冷却扫描遮罩（从下往上退） */}
+              {/* 冷却扫描遮罩（直角） */}
               {onCooldown && (
                 <div
                   className="absolute inset-0 overflow-hidden"
-                  style={{ borderRadius: 6 }}
+                  style={{ borderRadius: 0 }}
                 >
                   <div
                     className="absolute inset-x-0 bottom-0"
@@ -245,28 +257,29 @@ export function DesktopSkillBar({
                 </span>
               )}
 
-              {/* 充能次数角标 */}
-              {!!slot.charges && slot.charges > 0 && !onCooldown && (
+              {/* 实时 SP 充能角标（直角） */}
+              {!!liveCharges && liveCharges > 0 && !onCooldown && (
                 <div
-                  className="absolute flex items-center justify-center rounded-full font-bold"
+                  className="absolute flex items-center justify-center font-bold"
                   style={{
                     top: -6,
                     left: -6,
-                    width: 17,
-                    height: 17,
-                    fontSize: 11,
+                    width: 16,
+                    height: 16,
+                    borderRadius: 0,
+                    fontSize: 10,
                     color: '#ffffff',
                     backgroundColor: slot.borderColor,
-                    border: '1px solid rgba(0,0,0,0.55)',
+                    border: '1px solid rgba(0,0,0,0.75)',
                     textShadow: '0 1px 2px rgba(0,0,0,0.85)',
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.45)',
+                    boxShadow: '0 2px 0 rgba(0,0,0,0.65)',
                   }}
                 >
-                  {slot.charges}
+                  {liveCharges}
                 </div>
               )}
 
-              {/* 右下角粗体按键提示 */}
+              {/* 右下角粗体按键提示（直角） */}
               <kbd
                 className="absolute font-black leading-none"
                 style={{
@@ -279,9 +292,9 @@ export function DesktopSkillBar({
                   letterSpacing: '0.02em',
                   color: '#0d1117',
                   background: `linear-gradient(180deg, #f5e5c0, ${slot.color})`,
-                  border: '1px solid rgba(0,0,0,0.6)',
-                  borderRadius: 4,
-                  boxShadow: '0 2px 5px rgba(0,0,0,0.65)',
+                  border: '1px solid rgba(0,0,0,0.75)',
+                  borderRadius: 0,
+                  boxShadow: '0 2px 0 rgba(0,0,0,0.75)',
                   fontFamily:
                     'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
                 }}

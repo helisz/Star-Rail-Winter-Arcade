@@ -1,5 +1,81 @@
+import type { CSSProperties } from 'react';
 import { AudioManager } from '../game/AudioManager';
 import { useGameUIStore } from '../store/useGameUIStore';
+import { SharedAvatar, uiAssetUrl } from './StageMapScreen';
+
+function titleAssetUrl(rel: string): string {
+  return `${import.meta.env.BASE_URL || './'}ui/title/${rel}`;
+}
+
+/** 九宫格金色主按钮（开始征战专用，不含外部三角形） */
+function goldButton9SliceStyle(): CSSProperties {
+  return {
+    borderStyle: 'solid',
+    borderWidth: '9px 11px',
+    borderImageSource: `url("${titleAssetUrl('btn_title_gold_9s.png')}")`,
+    borderImageSlice: '22 24 22 24 fill',
+    borderImageRepeat: 'stretch',
+    imageRendering: 'pixelated',
+    backgroundColor: 'transparent',
+  };
+}
+
+/** 九宫格深蓝青按钮（整备/角色成长/光锥跃迁/成就/图鉴 统一样式） */
+function blueButton9SliceStyle(): CSSProperties {
+  return {
+    borderStyle: 'solid',
+    borderWidth: '9px 11px',
+    borderImageSource: `url("${titleAssetUrl('btn_title_blue_9s.png')}")`,
+    borderImageSlice: '22 24 22 24 fill',
+    borderImageRepeat: 'stretch',
+    imageRendering: 'pixelated',
+    backgroundColor: 'transparent',
+  };
+}
+
+/** 右侧金青大框（9-slice） */
+function menuPanel9SliceStyle(): CSSProperties {
+  return {
+    borderStyle: 'solid',
+    borderWidth: '22px 13px 14px 13px',
+    borderImageSource: `url("${titleAssetUrl('menu_panel.png')}")`,
+    borderImageSlice: '36 24 26 24 fill',
+    borderImageRepeat: 'stretch',
+    imageRendering: 'pixelated',
+    backgroundColor: 'transparent',
+  };
+}
+
+/** 按钮内左侧统一尺寸图标框 */
+function MenuIconSlot({
+  iconFile,
+  gold = false,
+  compact = false,
+}: {
+  iconFile: string;
+  gold?: boolean;
+  compact?: boolean;
+}) {
+  const boxSize = compact ? 26 : 34;
+  return (
+    <div
+      className={`shrink-0 flex items-center justify-center border ${
+        gold
+          ? 'bg-[#2a2315]/85 border-[#F2D18B]/80'
+          : 'bg-[#17212c]/90 border-[#3d7c80]/80'
+      }`}
+      style={{ width: boxSize, height: boxSize }}
+    >
+      <img
+        src={titleAssetUrl(`icons/${iconFile}`)}
+        alt=""
+        draggable={false}
+        className="w-[88%] h-[88%] object-contain"
+        style={{ imageRendering: 'pixelated' }}
+      />
+    </div>
+  );
+}
 
 export function TitleScreen() {
   const setScreen = useGameUIStore((s) => s.setScreen);
@@ -10,6 +86,8 @@ export function TitleScreen() {
   const saveData = useGameUIStore((s) => s.saveData);
 
   const currency = saveData?.currency ?? { stellarJade: 0, credits: 0 };
+  const tbChar = saveData?.characters.find((c) => c.id === 'trailblazer');
+  const tbLevel = tbChar?.level ?? 1;
 
   const handleAction = (fn: () => void) => {
     AudioManager.unlock();
@@ -18,157 +96,208 @@ export function TitleScreen() {
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex overflow-hidden bg-gradient-to-b from-[#131822] via-[#1f2937] to-[#2B303A] safe-x">
-      {/* 动态背景层 */}
-      <div className="pointer-events-none absolute inset-0 opacity-40">
-        <div className="absolute top-0 left-0 right-0 h-24 bg-gradient-to-b from-[#2A7B76]/20 to-transparent" />
-        {Array.from({ length: 20 }).map((_, i) => (
-          <div
-            key={i}
-            className="absolute w-0.5 h-0.5 bg-white rounded-full animate-pulse"
-            style={{
-              left: `${Math.random() * 100}%`,
-              top: `${Math.random() * 100}%`,
-              animationDelay: `${Math.random() * 2}s`,
-              opacity: 0.3 + Math.random() * 0.4,
-            }}
+    <div className="absolute inset-0 z-30 overflow-hidden bg-[#131822]">
+      {/* 全屏营地雪夜像素背景图（图 2） */}
+      <img
+        src={titleAssetUrl('bg_camp.jpg')}
+        alt=""
+        draggable={false}
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+        style={{ imageRendering: 'auto' }}
+      />
+      {/* 轻微暗角与底部文字可读性渐变 */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/20" />
+
+      {/* 左上角 Logo（图 1，位置参考图 5） */}
+      <div className="pointer-events-none absolute top-4 left-5 z-10 w-[34%] max-w-[330px]">
+        <img
+          src={titleAssetUrl('logo.png')}
+          alt="星穹战纪 · 寒潮破阵"
+          draggable={false}
+          className="w-full h-auto drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]"
+          style={{ imageRendering: 'pixelated' }}
+        />
+      </div>
+
+      {/* 右上角角色与货币状态栏：采用与光锥跃迁一致的蓝色九宫格按钮样式，整体缩小至 75% */}
+      <div
+        className="absolute top-3 right-4 z-20 flex items-center gap-3 px-2 py-0.5 text-xs origin-top-right"
+        style={{
+          ...blueButton9SliceStyle(),
+          transform: 'scale(0.75)',
+        }}
+      >
+        <div className="flex items-center gap-1.5 pr-1 border-r border-slate-600/60">
+          <SharedAvatar id="trailblazer" size={24} />
+          <div className="leading-tight">
+            <div className="text-[10px] font-bold text-[#F2D18B]">开拓者 Lv.{tbLevel}</div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 text-[11px] font-bold text-[#F2D18B]">
+          <img
+            src={uiAssetUrl('icons/stellar_jade.png')}
+            alt=""
+            className="w-4 h-4 object-contain"
+            style={{ imageRendering: 'pixelated' }}
           />
-        ))}
-        <div className="absolute bottom-16 left-3 w-20 h-10 bg-[#1a202a] rounded-t-lg border border-[#2A7B76]/30" />
-        <div className="absolute bottom-12 left-1/2 -translate-x-1/2 w-6 h-6 bg-[#C9A66B]/30 rounded-full animate-pulse" />
-        <div className="absolute bottom-20 right-6 w-12 h-8 bg-[#1a202a] border border-[#2A7B76]/20" style={{ clipPath: 'polygon(50% 0%, 0% 100%, 100% 100%)' }} />
-      </div>
+          <span>{currency.stellarJade.toLocaleString()}</span>
+        </div>
 
-      {/* 左侧：Logo 区域（占 1/3，80% 尺寸） */}
-      <div className="relative z-10 w-1/3 flex flex-col items-center justify-center">
-        <div className="text-center">
-          <div className="text-2xl sm:text-3xl font-extrabold tracking-widest text-[#F2D18B] drop-shadow-[0_4px_0_#101318] leading-tight">
-            星穹战纪
-          </div>
-          <div className="inline-block bg-red-600 text-white text-xs px-2 py-0.5 rounded mt-1.5">
-            寒潮破阵
-          </div>
-          <div className="text-[7px] text-slate-500 mt-1.5 tracking-wider">
-            STAR RAIL KNIGHTS: WINTER ARCADE
-          </div>
-          <div className="text-[6px] text-slate-600 mt-0.5">v1.0 ARCADE EDITION</div>
+        <div className="flex items-center gap-1 text-[11px] font-bold text-[#C9A66B]">
+          <img
+            src={uiAssetUrl('icons/credits.png')}
+            alt=""
+            className="w-4 h-4 object-contain"
+            style={{ imageRendering: 'pixelated' }}
+          />
+          <span>{currency.credits.toLocaleString()}</span>
+        </div>
+
+        <div className="flex items-center gap-1 pl-1 border-l border-slate-600/60">
+          <button
+            type="button"
+            onClick={() => {
+              AudioManager.unlock();
+              toggleMute();
+              AudioManager.setMuted(!muted);
+            }}
+            title={muted ? '取消静音' : '静音'}
+            className="w-6 h-6 flex items-center justify-center text-xs text-[#F2D18B] hover:brightness-125 cursor-pointer"
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+          {isDevEnabled && (
+            <button
+              type="button"
+              onClick={() => handleAction(() => setModal('DEV_TOOLS'))}
+              title="DEV 调试面板"
+              className="px-1.5 h-6 flex items-center justify-center text-[10px] font-bold text-rose-300 border border-rose-400/50 bg-rose-950/50 hover:brightness-125 cursor-pointer"
+            >
+              DEV
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 右侧：主菜单区域（占 2/3，80% 尺寸） */}
-      <div className="relative z-10 w-2/3 flex flex-col">
-        {/* 顶部：货币和选项（80% 尺寸） */}
-        <div className="flex items-center justify-end gap-2 p-2">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-[#F2D18B]">✦ {currency.stellarJade}</span>
-            <span className="text-[#C9A66B]">◈ {currency.credits}</span>
-          </div>
-
-          <div className="flex gap-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                AudioManager.unlock();
-                toggleMute();
-                AudioManager.setMuted(!muted);
-              }}
-              className="w-8 h-8 rounded bg-[#1b2029] border border-[#2A7B76]/50 flex items-center justify-center text-xs text-[#F2D18B]"
-            >
-              {muted ? '🔇' : '🔊'}
-            </button>
-            <button
-              type="button"
-              onClick={() => alert('设置功能开发中')}
-              className="w-8 h-8 rounded bg-[#1b2029] border border-[#2A7B76]/50 flex items-center justify-center text-xs text-[#F2D18B]"
-            >
-              ⚙
-            </button>
-          </div>
-        </div>
-
-        {/* 中央：主菜单按钮（80% 尺寸） */}
-        <div className="flex-1 flex flex-col items-center justify-center gap-2 px-4">
-          {/* 开始征战 */}
+      {/* 右侧主菜单大框：宽度增宽 25%（380px）后整体尺寸缩小至 75%，靠右对齐 */}
+      <div
+        className="absolute right-4 top-1/2 z-20 w-[40%] max-w-[380px] min-w-[322px] px-2.5 pt-2 pb-3 flex flex-col gap-2 origin-right"
+        style={{
+          ...menuPanel9SliceStyle(),
+          transform: 'translateY(-46%) scale(0.75)',
+        }}
+      >
+        {/* 1. 开始征战（金色九宫格按钮 + 外部左侧三角形 + icon1） */}
+        <div className="relative">
+          <img
+            src={titleAssetUrl('gold_arrow.png')}
+            alt=""
+            draggable={false}
+            className="pointer-events-none absolute -left-[22px] top-1/2 -translate-y-1/2 w-[16px] h-auto drop-shadow-[0_0_6px_rgba(242,209,139,0.9)]"
+            style={{ imageRendering: 'pixelated' }}
+          />
           <button
             type="button"
             data-testid="btn-start-campaign"
             onClick={() => handleAction(() => setScreen('STAGE_MAP'))}
-            className="pixel-btn-jade w-full max-w-sm px-4 py-4 text-base font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2 relative"
+            className="w-full px-1.5 py-1 text-left cursor-pointer flex items-center gap-2.5 active:scale-[1.03] active:brightness-125 hover:brightness-110 transition-all"
+            style={goldButton9SliceStyle()}
           >
-            <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent border-l-[8px] border-l-[#C9A66B]" />
-            <span className="text-xl">⚔</span>
-            <span>开始征战</span>
-            <span className="text-[10px] bg-[#F2D18B] text-black px-1.5 py-0.5 rounded ml-1">START</span>
+            <MenuIconSlot iconFile="icon_campaign.png" gold />
+            <div className="flex-1 min-w-0 leading-tight">
+              <div className="text-[15px] font-black tracking-wider text-[#FFF7E0] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                开始征战
+              </div>
+              <div className="text-[8px] font-bold tracking-widest text-[#F2D18B]/90">
+                START EXPEDITION
+              </div>
+            </div>
+            <span className="text-[9px] font-black text-[#F2D18B] leading-tight text-right pr-0.5">
+              PRESS
+              <br />
+              START
+            </span>
           </button>
-
-          {/* 武器库 + 角色成长（同一行，各 1/2 宽） */}
-          <div className="flex gap-2 w-full max-w-sm">
-            <button
-              type="button"
-              onClick={() => handleAction(() => setScreen('ARMORY'))}
-              className="pixel-btn flex-1 px-3 py-3 text-sm font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <span className="text-lg">🛡</span>
-              <span>武器库整备</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleAction(() => setScreen('GROWTH'))}
-              className="pixel-btn flex-1 px-3 py-3 text-sm font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <span className="text-lg">📈</span>
-              <span>角色成长</span>
-            </button>
-          </div>
-
-          {/* 光锥跃迁 */}
-          <button
-            type="button"
-            onClick={() => handleAction(() => setScreen('GACHA'))}
-            className="pixel-btn w-full max-w-sm px-4 py-3 text-sm font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <span className="text-lg">✦</span>
-            <span>光锥跃迁</span>
-          </button>
-
-          {/* DEV + 成就（同一行） */}
-          <div className="flex gap-2 w-full max-w-sm">
-            {isDevEnabled && (
-              <button
-                type="button"
-                onClick={() => handleAction(() => setModal('DEV_TOOLS'))}
-                className="pixel-btn flex-1 px-3 py-2 text-xs font-bold text-rose-300 cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <span>⚙</span>
-                <span>DEV调试</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => handleAction(() => setScreen('ACHIEVEMENT'))}
-              className="pixel-btn flex-1 px-3 py-2 text-xs font-bold text-[#F2D18B] cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <span>🏆</span>
-              <span>成就</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleAction(() => setScreen('GALLERY'))}
-              className="pixel-btn flex-1 px-3 py-2 text-xs font-bold text-[#48B8B0] cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <span>📖</span>
-              <span>图鉴</span>
-            </button>
-          </div>
         </div>
 
-        {/* 底部信息栏（80% 尺寸） */}
-        <div className="flex items-center justify-between px-2 py-1.5 text-[7px] text-slate-500 border-t border-slate-800">
-          <div>© 2026 Star Rail Knights Project · Beat 'em Up Arcade · Jarilo-VI Chapter</div>
-          <div className="text-slate-600">[W/S] 选择 [J] 确定 [ESC] 返回</div>
+        {/* 2 & 3. 整备 + 角色成长（蓝色九宫格按钮，同一行，依次放 icon2 & icon3） */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleAction(() => setScreen('ARMORY'))}
+            className="w-full px-1 py-1 text-left cursor-pointer flex items-center gap-1.5 active:scale-[1.03] active:brightness-125 hover:brightness-110 transition-all"
+            style={blueButton9SliceStyle()}
+          >
+            <MenuIconSlot iconFile="icon_armory.png" compact />
+            <span className="text-[12px] font-extrabold text-white tracking-wide truncate drop-shadow-[0_1px_1px_#000]">
+              整备
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleAction(() => setScreen('GROWTH'))}
+            className="w-full px-1 py-1 text-left cursor-pointer flex items-center gap-1.5 active:scale-[1.03] active:brightness-125 hover:brightness-110 transition-all"
+            style={blueButton9SliceStyle()}
+          >
+            <MenuIconSlot iconFile="icon_growth.png" compact />
+            <span className="text-[12px] font-extrabold text-white tracking-wide truncate drop-shadow-[0_1px_1px_#000]">
+              角色成长
+            </span>
+          </button>
+        </div>
+
+        {/* 4. 光锥跃迁（蓝色九宫格按钮，独立一行，放 icon4） */}
+        <button
+          type="button"
+          onClick={() => handleAction(() => setScreen('GACHA'))}
+          className="w-full px-1.5 py-1 text-left cursor-pointer flex items-center gap-2.5 active:scale-[1.03] active:brightness-125 hover:brightness-110 transition-all"
+          style={blueButton9SliceStyle()}
+        >
+          <MenuIconSlot iconFile="icon_gacha.png" />
+          <div className="flex-1 min-w-0 leading-tight">
+            <div className="text-[13px] font-extrabold tracking-wider text-white drop-shadow-[0_1px_1px_#000]">
+              光锥跃迁
+            </div>
+            <div className="text-[8px] font-bold tracking-widest text-[#7dd3fc]/80">
+              LIGHT CONE WARP
+            </div>
+          </div>
+        </button>
+
+        {/* 5 & 6. 成就 + 图鉴（蓝色九宫格按钮，同一行，依次放 icon5 & icon6） */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleAction(() => setScreen('ACHIEVEMENT'))}
+            className="w-full px-1 py-1 text-left cursor-pointer flex items-center gap-1.5 active:scale-[1.03] active:brightness-125 hover:brightness-110 transition-all"
+            style={blueButton9SliceStyle()}
+          >
+            <MenuIconSlot iconFile="icon_achievement.png" compact />
+            <span className="text-[12px] font-extrabold text-white tracking-wide truncate drop-shadow-[0_1px_1px_#000]">
+              成就
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleAction(() => setScreen('GALLERY'))}
+            className="w-full px-1 py-1 text-left cursor-pointer flex items-center gap-1.5 active:scale-[1.03] active:brightness-125 hover:brightness-110 transition-all"
+            style={blueButton9SliceStyle()}
+          >
+            <MenuIconSlot iconFile="icon_gallery.png" compact />
+            <span className="text-[12px] font-extrabold text-white tracking-wide truncate drop-shadow-[0_1px_1px_#000]">
+              图鉴
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* 底部单行英文版权信息（已去除小字按键提示） */}
+      <div className="pointer-events-none absolute bottom-1.5 inset-x-0 z-20 flex justify-center">
+        <div className="px-4 py-0.5 text-[9px] text-slate-300/90 whitespace-nowrap bg-black/45 tracking-wide">
+          © 2026 Star Rail Knights Project · Beat &apos;em Up Arcade · Jarilo-VI Chapter
         </div>
       </div>
     </div>

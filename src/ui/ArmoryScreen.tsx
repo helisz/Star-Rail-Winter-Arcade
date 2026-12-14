@@ -5,6 +5,7 @@ import { LIGHT_CONES, calcLightConeStats } from '../game/lightcone/types';
 import { RELIC_SLOT_NAMES, type RelicSlot } from '../game/relic/types';
 import { CHARACTERS, getMaxLevel, getExpNeeded, calcCharacterStats, MATERIALS, ELEMENT_TO_MATERIAL, ASCENSION_REQUIREMENTS } from '../game/constants';
 import type { CharacterId } from '../game/types';
+import { kitBtnStyle, kitSlotStyle, kitTopBarStyle } from './uiKit';
 
 type TabType = 'lightcone' | 'relic';
 type RelicFilter = 'all' | RelicSlot;
@@ -205,14 +206,17 @@ export function ArmoryScreen() {
             AudioManager.playSfx('ui_click');
             setScreen('TITLE');
           }}
-          className="pixel-btn-jade px-3 py-1 text-xs font-bold text-white"
+          className="px-3 py-1 text-xs font-bold text-white cursor-pointer active:scale-105 active:brightness-125"
+          style={kitBtnStyle('teal')}
         >
           ← 返回
         </button>
-        <div className="text-sm font-bold text-[#F2D18B]">武器库整备</div>
-        <div className="flex items-center gap-2 text-[10px]">
-          <span className="text-[#F2D18B]">✦ {currency.stellarJade}</span>
-          <span className="text-[#C9A66B]">◈ {currency.credits}</span>
+        <div className="text-lg font-black tracking-widest text-[#F2D18B] drop-shadow-[0_2px_0_#0b0e14]">
+          整备
+        </div>
+        <div className="flex items-center gap-2 text-[10px] px-2 py-0.5" style={kitTopBarStyle()}>
+          <span className="text-[#F2D18B] font-bold">✦ {currency.stellarJade}</span>
+          <span className="text-[#C9A66B] font-bold">◈ {currency.credits}</span>
         </div>
       </div>
 
@@ -234,11 +238,10 @@ export function ArmoryScreen() {
                     AudioManager.playSfx('ui_click');
                     setSelectedChar(char.id as CharacterId);
                   }}
-                  className={`relative p-1 rounded border-2 transition-all ${
-                    isSelected
-                      ? 'border-[#C9A66B] bg-[#23323b]'
-                      : 'border-[#333c4a] bg-[#1f242e] opacity-70'
+                  className={`relative p-1.5 transition-all cursor-pointer ${
+                    isSelected ? '' : 'opacity-75'
                   }`}
+                  style={kitSlotStyle(isSelected ? 'selected' : 'dark')}
                 >
                   <div
                     className="w-10 h-10 rounded-full mx-auto flex items-center justify-center text-sm font-bold"
@@ -295,15 +298,15 @@ export function ArmoryScreen() {
 
             {/* 属性 */}
             <div className="grid grid-cols-3 gap-1 mb-2">
-              <div className="bg-[#1b2029] p-1 rounded border border-[#2A7B76]/50 text-center">
+              <div className="p-1 text-center" style={kitTopBarStyle()}>
                 <div className="text-[8px] text-slate-400">生命</div>
                 <div className="text-xs font-bold text-[#F2D18B]">{stats.hp}</div>
               </div>
-              <div className="bg-[#1b2029] p-1 rounded border border-[#2A7B76]/50 text-center">
+              <div className="p-1 text-center" style={kitTopBarStyle()}>
                 <div className="text-[8px] text-slate-400">攻击</div>
                 <div className="text-xs font-bold text-[#F2D18B]">{stats.atk}</div>
               </div>
-              <div className="bg-[#1b2029] p-1 rounded border border-[#2A7B76]/50 text-center">
+              <div className="p-1 text-center" style={kitTopBarStyle()}>
                 <div className="text-[8px] text-slate-400">速度</div>
                 <div className="text-xs font-bold text-[#F2D18B]">{stats.speed}</div>
               </div>

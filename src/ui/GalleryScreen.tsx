@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useGameUIStore } from '../store/useGameUIStore';
 import { CHARACTERS, STAGES } from '../game/constants';
 import { LIGHT_CONES } from '../game/lightcone/types';
+import { kitBtnStyle, kitCardStyle, kitHeaderRibbonStyle, kitOrnatePanelStyle, kitSlotStyle } from './uiKit';
 
 type GalleryTab = 'characters' | 'enemies' | 'lightcones' | 'story';
 
@@ -41,28 +42,35 @@ export const GalleryScreen: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80">
-      <div className="w-[90%] h-[85%] bg-[#2B303A] border-2 border-[#C9A66B] flex flex-col">
+      <div className="w-[90%] h-[85%] flex flex-col" style={kitOrnatePanelStyle()}>
         {/* 头部 */}
-        <div className="flex items-center justify-between p-4 border-b border-[#C9A66B]/30">
+        <div className="flex items-center justify-between p-3 border-b border-[#C9A66B]/30">
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-[#2A7B76] text-white font-bold hover:bg-[#2A7B76]/80"
+            className="px-4 py-1 text-white text-xs font-bold cursor-pointer active:scale-105 active:brightness-125 transition-transform"
+            style={kitBtnStyle('teal')}
           >
             ← 返回
           </button>
-          <div className="text-xl font-bold text-white">图鉴</div>
+          <div
+            className="px-10 py-1 text-base font-bold text-[#F2D18B] tracking-widest"
+            style={kitHeaderRibbonStyle()}
+          >
+            星轨图鉴
+          </div>
           <div className="w-16" />
         </div>
 
         {/* 页签 */}
-        <div className="flex border-b border-[#C9A66B]/30">
+        <div className="flex gap-1.5 px-3 py-2 border-b border-[#C9A66B]/20">
           {(['characters', 'enemies', 'lightcones', 'story'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`flex-1 py-2 text-sm font-bold ${
-                activeTab === tab ? 'bg-[#2A7B76] text-white' : 'bg-[#1a1d24] text-slate-400'
+              className={`flex-1 py-1 text-xs font-bold cursor-pointer active:brightness-125 ${
+                activeTab === tab ? 'text-white' : 'text-slate-300'
               }`}
+              style={kitBtnStyle(activeTab === tab ? 'teal' : 'dark')}
             >
               {tab === 'characters' ? '角色' : tab === 'enemies' ? '敌人' : tab === 'lightcones' ? '光锥' : '剧情'}
             </button>
@@ -78,16 +86,14 @@ export const GalleryScreen: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 return (
                   <div
                     key={char.id}
-                    className={`p-3 border-2 text-center ${
-                      unlocked ? 'border-[#C9A66B] bg-[#C9A66B]/10' : 'border-slate-600 bg-slate-800/50'
-                    }`}
+                    className={`p-3 text-center ${unlocked ? '' : 'opacity-65'}`}
+                    style={kitCardStyle()}
                   >
                     <div
-                      className="w-16 h-16 mx-auto rounded-full flex items-center justify-center text-2xl font-bold mb-2"
+                      className="w-14 h-14 mx-auto flex items-center justify-center text-xl font-bold mb-2"
                       style={{
-                        backgroundColor: unlocked ? char.hexPrimary : '#1a1d24',
+                        ...kitSlotStyle(unlocked ? 'gold' : 'dark'),
                         color: unlocked ? char.hexAccent : '#4a5568',
-                        border: `2px solid ${unlocked ? char.hexAccent : '#4a5568'}`,
                       }}
                     >
                       {unlocked ? char.name[0] : '?'}
@@ -112,11 +118,13 @@ export const GalleryScreen: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 return (
                   <div
                     key={enemy.id}
-                    className={`p-3 border-2 text-center ${
-                      unlocked ? 'border-[#C9A66B] bg-[#C9A66B]/10' : 'border-slate-600 bg-slate-800/50'
-                    }`}
+                    className={`p-3 text-center ${unlocked ? '' : 'opacity-65'}`}
+                    style={kitCardStyle()}
                   >
-                    <div className="w-16 h-16 mx-auto bg-slate-700 rounded flex items-center justify-center text-2xl mb-2">
+                    <div
+                      className="w-14 h-14 mx-auto flex items-center justify-center text-2xl mb-2"
+                      style={kitSlotStyle(unlocked ? 'gold' : 'dark')}
+                    >
                       {unlocked ? '👾' : '?'}
                     </div>
                     <div className={`text-sm font-bold ${unlocked ? 'text-white' : 'text-slate-500'}`}>
@@ -138,11 +146,13 @@ export const GalleryScreen: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 return (
                   <div
                     key={lc.id}
-                    className={`p-3 border-2 text-center ${
-                      unlocked ? 'border-[#C9A66B] bg-[#C9A66B]/10' : 'border-slate-600 bg-slate-800/50'
-                    }`}
+                    className={`p-3 text-center ${unlocked ? '' : 'opacity-65'}`}
+                    style={kitCardStyle()}
                   >
-                    <div className="w-16 h-16 mx-auto bg-slate-700 rounded flex items-center justify-center text-2xl mb-2">
+                    <div
+                      className="w-14 h-14 mx-auto flex items-center justify-center text-2xl mb-2"
+                      style={kitSlotStyle(unlocked ? 'selected' : 'dark')}
+                    >
                       {unlocked ? '💎' : '?'}
                     </div>
                     <div className={`text-sm font-bold ${unlocked ? 'text-white' : 'text-slate-500'}`}>

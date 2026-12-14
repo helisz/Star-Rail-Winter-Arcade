@@ -2,129 +2,86 @@ import { useEffect, useRef, useState } from 'react';
 import nipplejs from 'nipplejs';
 import type { InputManager } from '../game/InputManager';
 import type { InputAction } from '../game/types';
+import { uiAssetUrl } from './StageMapScreen';
 
 interface TouchControlsProps {
   inputManager: InputManager | null;
 }
 
-// ==================== 几何常量 ====================
-const D0 = 63;           // 主攻击键直径（45 * 1.4）
-const D1 = 45;           // 技能键直径（65%）
+/**
+ * 严格遵循「右下角战斗操作按钮布局与顺序严格规范（拇指扇形弧线 Thumb-Arc）」：
+ * - 单一右下角锚定容器，1 主键 + 4 副键（0.73x 尺寸）纯图标，禁止文字/字母叠加
+ * - 底部水平三键自左向右：[防御/盾牌] → [冲刺/奔跑] → [普攻/剑]
+ * - 中上内弧位：[战技/扇形爆发]（位于冲刺右上方、普攻左上方 45° 内圈）
+ * - 右侧最上方：[终结技/球棒重击]（位于普攻正上方略微左偏）
+ * - 按下反馈：放大 1.12x + 亮度提升 1.32x + 金色辉光
+ */
+const MAIN_SIZE = 58; // 主按钮直径（640x360 舞台基准）
+const SUB_SIZE = Math.round(MAIN_SIZE * 0.73); // 42px（72%~75%）
+const GAP = 10; // 相邻按钮清晰间隙
 
-// 轨道半径（外圈靠近攻击按钮 1 个半径）
-const ORBIT_R1 = 80; // 110 - 30（约 1 个按钮半径）
-
-// ==================== 极坐标计算 ====================
-interface PolarPosition {
-  angle: number;
-  radius: number;
-}
-
-function polarToCartesian(polar: PolarPosition): { dx: number; dy: number } {
-  const rad = (polar.angle * Math.PI) / 180;
-  return {
-    dx: polar.radius * Math.cos(rad),
-    dy: -polar.radius * Math.sin(rad),
-  };
-}
-
-// ==================== SVG 图标 ====================
-const AttackIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M14.5 17.5L3 6V3h3l11.5 11.5" />
-    <path d="M13 19l6-6" />
-    <path d="M16 16l4 4" />
-    <path d="M19 21l2-2" />
-  </svg>
-);
-
-const SkillIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M12 2L2 7l10 5 10-5-10-5z" />
-    <path d="M2 17l10 5 10-5" />
-    <path d="M2 12l10 5 10-5" />
-  </svg>
-);
-
-const DashIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M5 12h14" />
-    <path d="M12 5l7 7-7 7" />
-  </svg>
-);
-
-const JumpIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M12 19V5" />
-    <path d="M5 12l7-7 7 7" />
-  </svg>
-);
-
-const GuardIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-  </svg>
-);
-
-// ==================== 技能配置 ====================
-interface SkillConfig {
+interface ThumbArcButtonDef {
   action: InputAction;
-  icon: React.ReactNode;
-  color: string;
-  bgColor: string;
-  borderColor: string;
-  charges: number;
-  cooldown: number;
-  polar: PolarPosition;
+  iconFile: string;
+  size: number;
+  /** 相对于右下角容器的 right / bottom 像素偏移 */
+  right: number;
+  bottom: number;
+  ariaLabel: string;
 }
 
-const SKILLS: SkillConfig[] = [
+const THUMB_ARC_BUTTONS: ThumbArcButtonDef[] = [
+  // 主按钮 · 右下角核心位（1.0x）：普攻 / 剑图标
   {
-    action: 'SKILL',
-    icon: <SkillIcon />,
-    color: '#48B8B0',
-    bgColor: '#1d4c49',
-    borderColor: '#2a7b76',
-    charges: 3,
-    cooldown: 0,
-    polar: { angle: 180, radius: ORBIT_R1 },
+    action: 'ATTACK',
+    iconFile: 'btn_attack.png',
+    size: MAIN_SIZE,
+    right: 0,
+    bottom: 0,
+    ariaLabel: 'Attack',
   },
+  // 副按钮 2 · 底部中间位（0.73x）：冲刺 / 奔跑小人
   {
     action: 'DASH',
-    icon: <DashIcon />,
-    color: '#48B8B0',
-    bgColor: '#25323d',
-    borderColor: '#2a7b76',
-    charges: 2,
-    cooldown: 3,
-    polar: { angle: 150, radius: ORBIT_R1 },
+    iconFile: 'btn_dash.png',
+    size: SUB_SIZE,
+    right: MAIN_SIZE + GAP,
+    bottom: 2,
+    ariaLabel: 'Dash',
   },
-  {
-    action: 'JUMP',
-    icon: <JumpIcon />,
-    color: '#C9A66B',
-    bgColor: '#382f24',
-    borderColor: '#8b6914',
-    charges: 1,
-    cooldown: 0,
-    polar: { angle: 120, radius: ORBIT_R1 },
-  },
+  // 副按钮 1 · 底部最左侧（0.73x）：防御 / 盾牌（对应第二技护盾 SKILL2）
   {
     action: 'SKILL2',
-    icon: <GuardIcon />,
-    color: '#F2D18B',
-    bgColor: '#2B303A',
-    borderColor: '#c89b3c',
-    charges: 1,
-    cooldown: 0, // 冷却由 PlayerEntity.skill2Cooldown 驱动，这里不硬编码
-    polar: { angle: 90, radius: ORBIT_R1 },
+    iconFile: 'btn_guard.png',
+    size: SUB_SIZE,
+    right: MAIN_SIZE + SUB_SIZE + GAP * 2,
+    bottom: 2,
+    ariaLabel: 'Guard Skill',
+  },
+  // 副按钮 3 · 中上内弧位（0.73x）：战技 / 扇形爆发（冲刺右上方、普攻左上方 45°）
+  {
+    action: 'SKILL',
+    iconFile: 'btn_skill.png',
+    size: SUB_SIZE,
+    right: Math.round(MAIN_SIZE * 0.86),
+    bottom: Math.round(MAIN_SIZE * 0.88),
+    ariaLabel: 'Skill',
+  },
+  // 副按钮 4 · 右侧最上方（0.73x）：终结技 / 球棒重击（主普攻正上方略微左偏）
+  {
+    action: 'ULTIMATE',
+    iconFile: 'btn_ultimate.png',
+    size: SUB_SIZE,
+    right: 6,
+    bottom: MAIN_SIZE + GAP + 2,
+    ariaLabel: 'Ultimate',
   },
 ];
 
-// ==================== 组件 ====================
 export function TouchControls({ inputManager }: TouchControlsProps) {
   const zoneRef = useRef<HTMLDivElement | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [pressedMap, setPressedMap] = useState<Partial<Record<InputAction, boolean>>>({});
 
   useEffect(() => {
     const check = () => {
@@ -147,8 +104,8 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
       mode: 'dynamic',
       threshold: 0.15,
       multitouch: true,
-      color: '#48B8B0',
-      size: 110,
+      color: '#a855f7',
+      size: 92,
     });
 
     manager.on('move', (_evt, data) => {
@@ -170,149 +127,78 @@ export function TouchControls({ inputManager }: TouchControlsProps) {
     return null;
   }
 
-  const bindBtn = (action: InputAction) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      inputManager.setVirtualAction(action, true);
-    },
-    onPointerUp: (e: React.PointerEvent) => {
-      e.preventDefault();
-      inputManager.setVirtualAction(action, false);
-    },
-    onPointerCancel: () => {
-      inputManager.setVirtualAction(action, false);
-    },
-  });
-
-  // 渲染技能按钮（统一 65% 尺寸 + SVG 图标）
-  const renderSkillButton = (skill: SkillConfig) => {
-    const { dx, dy } = polarToCartesian(skill.polar);
-    const size = D1;
-
-    return (
-      <div
-        key={skill.action}
-        className="absolute pointer-events-auto"
-        style={{
-          right: D0 / 2,
-          bottom: D0 / 2,
-          width: size,
-          height: size,
-          marginRight: -size / 2,
-          marginBottom: -size / 2,
-          transform: `translate(${dx}px, ${dy}px)`,
-        }}
-      >
-        <button
-          type="button"
-          {...bindBtn(skill.action)}
-          className="relative w-full h-full rounded-full flex items-center justify-center select-none touch-none active:scale-95 transition-transform"
-          style={{
-            aspectRatio: '1 / 1',
-            borderRadius: '50%',
-            flexShrink: 0,
-            border: `2px solid ${skill.borderColor}`,
-            backgroundColor: `${skill.bgColor}CC`,
-            boxShadow: `
-              inset 0 0 10px rgba(0,0,0,0.8),
-              0 4px 10px rgba(0,0,0,0.6),
-              0 0 15px ${skill.color}30
-            `,
-            color: skill.color,
-          }}
-        >
-          {skill.icon}
-
-          {/* 充能次数角标 */}
-          {skill.charges > 0 && (
-            <div
-              className="absolute flex items-center justify-center rounded-full font-bold"
-              style={{
-                right: -2,
-                bottom: -2,
-                width: 16,
-                height: 16,
-                fontSize: 11,
-                color: '#ffffff',
-                backgroundColor: skill.borderColor,
-                border: '1px solid rgba(0,0,0,0.5)',
-                textShadow: '0 1px 2px rgba(0,0,0,0.8)',
-                boxShadow: '0 2px 4px rgba(0,0,0,0.4)',
-              }}
-            >
-              {skill.charges}
-            </div>
-          )}
-        </button>
-      </div>
-    );
+  const setPressed = (action: InputAction, down: boolean) => {
+    setPressedMap((prev) => (prev[action] === down ? prev : { ...prev, [action]: down }));
+    inputManager.setVirtualAction(action, down);
   };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-25 safe-x">
-      {/* 左半屏 nipplejs 动态浮动摇杆热区（避开左上角头像区域，z-index 低于头像） */}
+    <div className="pointer-events-none absolute inset-0 z-25">
+      {/* 左下半屏 nipplejs 动态浮动摇杆热区 + 静态摇杆底盘视觉指引 */}
       <div
         ref={zoneRef}
-        className="pointer-events-auto absolute left-0 bottom-0 w-[45%] h-[50%] touch-none z-15"
-        style={{ top: '50%' }} // 从 50% 开始，完全避开左上角头像
-      />
+        className="pointer-events-auto absolute left-0 bottom-0 w-[44%] h-[54%] touch-none"
+      >
+        <img
+          src={uiAssetUrl('battle/joystick_base.png')}
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute left-8 bottom-6 w-[74px] h-[74px] object-contain opacity-65"
+        />
+      </div>
 
-      {/* 右下角 ARPG 扇形轮盘技能栏（整体下移靠近底部边框） */}
+      {/* 右下角单一锚定容器：1 主键 + 4 副键拇指扇形弧线（纯图标，无文字/字母） */}
       <div
         className="pointer-events-none absolute"
         style={{
-          right: 24 + D0 / 2,  // 往左移动半径
-          bottom: 8,           // 靠近底部边框（原 24 + D0/2）
-          width: D0,
-          height: D0,
+          right: 16,
+          bottom: 14,
+          width: MAIN_SIZE + SUB_SIZE * 2 + GAP * 2,
+          height: MAIN_SIZE + SUB_SIZE + GAP + 4,
         }}
       >
-        {/* 主攻击键（与其他按钮同尺寸） */}
-        <div
-          className="absolute pointer-events-auto"
-          style={{
-            right: 0,
-            bottom: 0,
-            width: D0,
-            height: D0,
-          }}
-        >
-          <button
-            type="button"
-            {...bindBtn('ATTACK')}
-            className="relative w-full h-full rounded-full flex items-center justify-center select-none touch-none active:scale-95 transition-transform"
-            style={{
-              aspectRatio: '1 / 1',
-              borderRadius: '50%',
-              flexShrink: 0,
-              border: '2px solid #c89b3c',
-              backgroundColor: '#2B303ACC',
-              boxShadow: `
-                inset 0 0 15px rgba(0,0,0,0.8),
-                0 5px 15px rgba(0,0,0,0.6),
-                0 0 25px rgba(200,155,60,0.4)
-              `,
-              color: '#F2D18B',
-            }}
-          >
-            <AttackIcon />
-
-            {/* 外圈金属环 */}
-            <div
-              className="absolute rounded-full pointer-events-none"
-              style={{
-                inset: -3,
-                border: '2px solid #c89b3c',
-                borderRadius: '50%',
-                opacity: 0.6,
+        {THUMB_ARC_BUTTONS.map((btn) => {
+          const isPressed = !!pressedMap[btn.action];
+          return (
+            <button
+              key={btn.action}
+              type="button"
+              aria-label={btn.ariaLabel}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                setPressed(btn.action, true);
               }}
-            />
-          </button>
-        </div>
-
-        {/* 内环 4 个主动技能 */}
-        {SKILLS.map(renderSkillButton)}
+              onPointerUp={(e) => {
+                e.preventDefault();
+                setPressed(btn.action, false);
+              }}
+              onPointerCancel={() => setPressed(btn.action, false)}
+              className="pointer-events-auto absolute rounded-full select-none touch-none cursor-pointer"
+              style={{
+                right: btn.right,
+                bottom: btn.bottom,
+                width: btn.size,
+                height: btn.size,
+                padding: 0,
+                border: 'none',
+                background: 'transparent',
+                transform: isPressed ? 'scale(1.13)' : 'scale(1)',
+                filter: isPressed
+                  ? 'brightness(1.32) drop-shadow(0 0 10px rgba(242,209,139,0.95))'
+                  : 'drop-shadow(0 3px 6px rgba(0,0,0,0.65))',
+                transition: 'transform 70ms ease-out, filter 70ms ease-out',
+              }}
+            >
+              <img
+                src={uiAssetUrl(`battle/${btn.iconFile}`)}
+                alt=""
+                draggable={false}
+                className="w-full h-full object-contain pointer-events-none"
+              />
+            </button>
+          );
+        })}
       </div>
     </div>
   );

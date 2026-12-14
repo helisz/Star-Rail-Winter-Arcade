@@ -4,6 +4,7 @@ import { useGameUIStore } from '../store/useGameUIStore';
 import { CHARACTERS, MATERIALS, ELEMENT_TO_MATERIAL, ASCENSION_REQUIREMENTS, getMaxLevel, getExpNeeded, calcCharacterStats } from '../game/constants';
 import type { CharacterId } from '../game/types';
 import { TraceScreen } from './TraceScreen';
+import { kitBtnStyle, kitOrnatePanelStyle, kitSlotStyle, kitTopBarStyle } from './uiKit';
 
 export function CharacterGrowthScreen() {
   const setScreen = useGameUIStore((s) => s.setScreen);
@@ -78,18 +79,21 @@ export function CharacterGrowthScreen() {
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-[#181d26] safe-x overflow-hidden">
       {/* 顶部栏 */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-700">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-700">
         <button
           type="button"
           onClick={() => {
             AudioManager.playSfx('ui_click');
             setScreen('TITLE');
           }}
-          className="pixel-btn-jade px-4 py-1.5 text-xs font-bold text-white"
+          className="px-4 py-1 text-xs font-bold text-white cursor-pointer active:scale-105 active:brightness-125"
+          style={kitBtnStyle('teal')}
         >
-          返回
+          ← 返回
         </button>
-        <div className="text-sm font-bold text-[#F2D18B]">角色成长</div>
+        <div className="text-lg font-black tracking-widest text-[#F2D18B] drop-shadow-[0_2px_0_#0b0e14]">
+          角色成长
+        </div>
         <div className="w-16" />
       </div>
 
@@ -97,16 +101,16 @@ export function CharacterGrowthScreen() {
       <div className="flex gap-2 px-4 py-2 border-b border-slate-800 overflow-x-auto">
         {characters.map((char) => {
           const charCfg = CHARACTERS[char.id as CharacterId];
+          const active = selectedChar === char.id;
           return (
             <button
               key={char.id}
               type="button"
               onClick={() => setSelectedChar(char.id as CharacterId)}
-              className={`px-3 py-1.5 text-xs font-bold rounded whitespace-nowrap ${
-                selectedChar === char.id
-                  ? 'bg-[#C9A66B] text-black'
-                  : 'bg-slate-700 text-slate-300'
+              className={`px-3 py-1 text-xs font-bold whitespace-nowrap cursor-pointer ${
+                active ? 'text-[#1a1408]' : 'text-slate-200'
               }`}
+              style={kitBtnStyle(active ? 'gold' : 'dark')}
             >
               {charCfg?.name ?? char.id}
             </button>
@@ -115,22 +119,24 @@ export function CharacterGrowthScreen() {
       </div>
 
       {/* 页签 */}
-      <div className="flex border-b border-slate-800">
+      <div className="flex gap-2 px-4 py-1.5 border-b border-slate-800">
         <button
           type="button"
           onClick={() => setActiveTab('level')}
-          className={`flex-1 py-2 text-xs font-bold ${
-            activeTab === 'level' ? 'bg-[#2A7B76] text-white' : 'bg-slate-800 text-slate-400'
+          className={`flex-1 py-1 text-xs font-bold cursor-pointer ${
+            activeTab === 'level' ? 'text-white' : 'text-slate-300'
           }`}
+          style={kitBtnStyle(activeTab === 'level' ? 'teal' : 'dark')}
         >
           升级突破
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('trace')}
-          className={`flex-1 py-2 text-xs font-bold ${
-            activeTab === 'trace' ? 'bg-[#2A7B76] text-white' : 'bg-slate-800 text-slate-400'
+          className={`flex-1 py-1 text-xs font-bold cursor-pointer ${
+            activeTab === 'trace' ? 'text-white' : 'text-slate-300'
           }`}
+          style={kitBtnStyle(activeTab === 'trace' ? 'teal' : 'dark')}
         >
           行迹
         </button>
@@ -143,11 +149,11 @@ export function CharacterGrowthScreen() {
         ) : (
         <div className="max-w-md mx-auto space-y-4">
           {/* 角色信息卡片 */}
-          <div className="pixel-panel-gold p-4">
+          <div className="p-4" style={kitOrnatePanelStyle()}>
             <div className="flex items-center gap-3 mb-3">
               <div
-                className="w-16 h-16 rounded-full border-2 flex items-center justify-center text-2xl"
-                style={{ borderColor: cfg.hexAccent, backgroundColor: cfg.hexPrimary }}
+                className="w-16 h-16 flex items-center justify-center text-2xl font-bold"
+                style={{ ...kitSlotStyle('selected'), color: cfg.hexAccent }}
               >
                 {cfg.name[0]}
               </div>
@@ -166,7 +172,7 @@ export function CharacterGrowthScreen() {
                   Lv.{currentChar.level} / Lv.{maxLevel}
                 </span>
               </div>
-              <div className="w-full h-3 bg-[#1b2029] rounded-full overflow-hidden border border-[#2A7B76]">
+              <div className="w-full h-3 bg-[#0e1218] overflow-hidden border border-[#2A7B76]">
                 <div
                   className="h-full bg-gradient-to-r from-[#48B8B0] to-[#2A7B76] transition-all"
                   style={{ width: `${expPercent}%` }}
@@ -180,15 +186,15 @@ export function CharacterGrowthScreen() {
 
             {/* 属性展示 */}
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="bg-[#1b2029] p-2 rounded border border-[#2A7B76]/50">
+              <div className="p-2" style={kitTopBarStyle()}>
                 <div className="text-[10px] text-slate-400">生命值</div>
                 <div className="text-sm font-bold text-[#F2D18B]">{stats.hp}</div>
               </div>
-              <div className="bg-[#1b2029] p-2 rounded border border-[#2A7B76]/50">
+              <div className="p-2" style={kitTopBarStyle()}>
                 <div className="text-[10px] text-slate-400">攻击力</div>
                 <div className="text-sm font-bold text-[#F2D18B]">{stats.atk}</div>
               </div>
-              <div className="bg-[#1b2029] p-2 rounded border border-[#2A7B76]/50">
+              <div className="p-2" style={kitTopBarStyle()}>
                 <div className="text-[10px] text-slate-400">速度</div>
                 <div className="text-sm font-bold text-[#F2D18B]">{stats.speed}</div>
               </div>
@@ -200,17 +206,18 @@ export function CharacterGrowthScreen() {
             type="button"
             onClick={handleLevelUp}
             disabled={currentChar.level >= maxLevel}
-            className={`w-full py-3 text-sm font-bold rounded ${
+            className={`w-full py-2.5 text-sm font-bold cursor-pointer ${
               currentChar.level >= maxLevel
-                ? 'bg-slate-600 text-slate-400 cursor-not-allowed'
-                : 'bg-[#2A7B76] text-white active:scale-95'
+                ? 'opacity-50 text-slate-300 cursor-not-allowed'
+                : 'text-white active:scale-[1.02] active:brightness-125'
             }`}
+            style={kitBtnStyle(currentChar.level >= maxLevel ? 'dark' : 'teal')}
           >
             {currentChar.level >= maxLevel ? '已达等级上限' : '升级 (消耗 1000 信用点)'}
           </button>
 
           {/* 突破面板 */}
-          <div className="pixel-panel p-4">
+          <div className="p-4" style={kitOrnatePanelStyle()}>
             <div className="text-sm font-bold text-[#F2D18B] mb-2">突破</div>
             <div className="text-xs text-slate-300 mb-2">
               当前突破阶段: {currentChar.ascension} / 5
@@ -223,7 +230,7 @@ export function CharacterGrowthScreen() {
                 </div>
 
                 {/* 材料需求 */}
-                <div className="bg-[#1b2029] p-2 rounded border border-[#2A7B76]/50 mb-2">
+                <div className="p-2 mb-2" style={kitTopBarStyle()}>
                   <div className="text-[10px] text-slate-400 mb-1">所需材料:</div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-300">
@@ -245,11 +252,12 @@ export function CharacterGrowthScreen() {
                   type="button"
                   onClick={handleAscend}
                   disabled={!canAscend}
-                  className={`w-full py-2.5 text-sm font-bold rounded ${
+                  className={`w-full py-2 text-sm font-bold cursor-pointer ${
                     canAscend
-                      ? 'bg-[#C9A66B] text-black active:scale-95'
-                      : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                      ? 'text-[#1a1408] active:scale-[1.02] active:brightness-125'
+                      : 'opacity-50 text-slate-300 cursor-not-allowed'
                   }`}
+                  style={kitBtnStyle(canAscend ? 'gold' : 'dark')}
                 >
                   {canAscend ? '突破！' : '材料不足'}
                 </button>

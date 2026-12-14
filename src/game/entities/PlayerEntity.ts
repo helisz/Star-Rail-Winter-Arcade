@@ -400,14 +400,14 @@ export class PlayerEntity extends Entity25D {
     super();
     this.characterId = initialCharacter;
     this.config = CHARACTERS[initialCharacter];
-    // 《龙之皇冠》开阔视野比例：360p 下约 78px -> 540px 舞台约 117px (21.7% 舞台高度)
-    this.hurtWidth = 34;
-    this.hurtHeight = 78;
-    this.shadowRadiusX = 20;
-    this.shadowRadiusY = 7;
+    // 主角尺寸增大 15%：360p 下约 90px
+    this.hurtWidth = 39;
+    this.hurtHeight = 90;
+    this.shadowRadiusX = 23;
+    this.shadowRadiusY = 8;
     this.drawShadow();
-    this.rigGfx.scale.set(2.05);
-    this.shieldGfx.scale.set(2.05);
+    this.rigGfx.scale.set(2.36);
+    this.shieldGfx.scale.set(2.36);
     this.bodyContainer.addChild(this.rigGfx);
     this.bodyContainer.addChild(this.shieldGfx);
     this.redrawRig();
@@ -483,9 +483,7 @@ export class PlayerEntity extends Entity25D {
   }
 
   public triggerUltimateImmediate(callbacks: PlayerCallbacks): boolean {
-    if (this.state === 'DEAD') return false;
-    if (!callbacks.canUseUltimate()) return false;
-    callbacks.consumeUltimate();
+    if (this.state === 'DEAD' || this.state === 'ULTIMATE') return false;
     this.startAttackState('ULTIMATE');
     this.invulnTimer = 0.9;
     callbacks.onPlaySfx('ultimate');
@@ -530,22 +528,16 @@ export class PlayerEntity extends Entity25D {
 
     this.stateTimer += dt;
 
-    // 1. 终结技（最高优先级）
-    if (input.justPressed.ULTIMATE && this.state !== 'ULTIMATE' && callbacks.canUseUltimate()) {
-      callbacks.consumeUltimate();
-      this.startAttackState('ULTIMATE');
-      this.invulnTimer = 0.9;
-      callbacks.onPlaySfx('ultimate');
-      callbacks.onCallout(this.config.ultimateName, '#F2D18B');
-    }
+    // 1. 终结技统一由 GameEngine.castUltimateBySlot 调度（R / 1 / 2 / 3 / HUD 按钮），
+    //    避免与 PlayerEntity.update 双路径冲突导致误检能量或硬直穿透。
 
-    // 2. 冲刺强制取消普攻/挑空/移动/防御后摇
+    // 2. 冲刺强制取消普攻/挑空/移动/下砸收招后摇
     const canDashCancel =
       this.dashCooldown <= 0 &&
       this.state !== 'DASH' &&
       this.state !== 'ULTIMATE' &&
       this.state !== 'HURT' &&
-      this.state !== 'AIR_SLAM';
+      !(this.state === 'AIR_SLAM' && this.airSlamDiveActive);
     if (this.dashBufferTimer > 0 && canDashCancel) {
       this.dashBufferTimer = 0;
       this.state = 'DASH';
@@ -887,10 +879,10 @@ export class PlayerEntity extends Entity25D {
     this.vx *= 0.86;
     this.vy *= 0.86;
 
-    // 下砸落地后的收招：保持 AIR_SLAM 把 4 帧播完再退出，
-    // 否则落地即硬切 IDLE，压地与起身那几帧永远看不到。
+    // 下砸落地后的收招：保持 AIR_SLAM 0.28s 把 4 帧（14fps）播完即退出，
+    // 避免复用 0.85s 俯冲超时导致落地僵直过长；期间允许冲刺取消。
     if (attackState === 'AIR_SLAM' && this.airSlamLanded) {
-      const recover = spec.duration;
+      const recover = 0.28;
       if (this.stateTimer >= recover) {
         this.airSlamLanded = false;
         this.state = 'IDLE';
@@ -1122,14 +1114,6 @@ export class PlayerEntity extends Entity25D {
     }
   }
 
-  /** 完美闪避窗口的金色提示环（贴图皮肤下也要画） */
-  private drawParryGlow(): void {
-    if (!this.isInParryWindow()) return;
-    this.shieldGfx
-      .circle(0, -this.hurtHeight * 0.5, this.hurtWidth * 0.75)
-      .stroke({ color: 0xf2d18b, width: 2, alpha: 0.85 });
-  }
-
   private redrawRig(dt = 0): void {
     // 贴图皮肤优先：开拓者分件骨骼就绪时用它，否则回退程序化绘制
     if (this.useSpriteSkin && this.spriteSkin?.isReady()) {
@@ -1137,7 +1121,6 @@ export class PlayerEntity extends Entity25D {
       this.rigGfx.visible = false; // 贴图模式下彻底隐藏程序化图形
       this.shieldGfx.clear();
       this.syncSpriteSkin(dt);
-      this.drawParryGlow();
       return;
     }
 
@@ -1165,7 +1148,7 @@ export class PlayerEntity extends Entity25D {
       squashX = 0.86;
       squashY = 1.16;
     }
-    this.rigGfx.scale.set(2.05 * squashX, 2.05 * squashY);
+    this.rigGfx.scale.set(2.36 * squashX, 2.36 * squashY);
 
     const bob =
       this.state === 'MOVE'
@@ -1249,12 +1232,6 @@ export class PlayerEntity extends Entity25D {
       g.rect(16 + leanX, weaponY - 3, 5, 8).fill(0xc9a66b);
     }
 
-    // 完美闪避窗口提示（原 GUARD 弹反已并入 DASH）：
-    // 冲刺起始 0.15s 内亮金色环，玩家可据此判断成功时机
-    if (this.isInParryWindow()) {
-      this.shieldGfx
-        .circle(4, -20 + bob, 22)
-        .stroke({ color: 0xf2d18b, width: 2, alpha: 0.85 });
-    }
+    // 闪避完美窗口保留底层判定，不再在角色上方画圆形提示环
   }
 }

@@ -2,6 +2,7 @@ import { Graphics } from 'pixi.js';
 import { PALETTE, WALK_MAX_Y, WALK_MIN_Y, WALK_Y_SPEED_RATIO, MOVE_SPEED_MULTIPLIER } from '../constants';
 import type { EnemyType } from '../types';
 import { Entity25D } from './Entity25D';
+import { EnemySprite, hasEnemySprite } from './EnemySprite';
 
 export type EnemyState =
   | 'IDLE'
@@ -92,6 +93,8 @@ export class EnemyEntity extends Entity25D {
   private readonly rigGfx = new Graphics();
   private readonly hpBarGfx = new Graphics();
   private readonly telegraphGfx = new Graphics();
+  private readonly spriteSkin: EnemySprite | null;
+  private lastDt = 0;
   private readonly rigScale: number;
   public batchIndex = 0; // 所属批次索引（用于批次存活统计）
   public waveIndex = 0; // 所属 wave 索引（跨波防串扰）
@@ -346,16 +349,27 @@ export class EnemyEntity extends Entity25D {
         break;
     }
 
-    this.rigScale = scale;
+    // 全体敌人尺寸统一增大 5%
+    const ENEMY_SIZE_MULT = 1.05;
+    this.rigScale = scale * ENEMY_SIZE_MULT;
+    this.hurtWidth = Math.round(this.hurtWidth * ENEMY_SIZE_MULT);
+    this.hurtHeight = Math.round(this.hurtHeight * ENEMY_SIZE_MULT);
+    this.shadowRadiusX = Math.round(this.shadowRadiusX * ENEMY_SIZE_MULT);
+    this.shadowRadiusY = Math.round(this.shadowRadiusY * ENEMY_SIZE_MULT);
     this.rigGfx.scale.set(this.rigScale);
     this.telegraphGfx.scale.set(this.rigScale);
 
     this.hp = this.maxHp;
     this.toughness = this.maxToughness;
 
+    this.spriteSkin = hasEnemySprite(type) ? new EnemySprite(type, this.hurtHeight) : null;
+
     this.drawShadow();
     this.bodyContainer.addChild(this.telegraphGfx);
     this.bodyContainer.addChild(this.rigGfx);
+    if (this.spriteSkin) {
+      this.bodyContainer.addChild(this.spriteSkin.root);
+    }
     this.bodyContainer.addChild(this.hpBarGfx);
     this.redraw();
   }
@@ -570,6 +584,7 @@ export class EnemyEntity extends Entity25D {
     maxX: number,
     onAttack: (ev: EnemyAttackEvent) => void
   ): void {
+    this.lastDt = dt;
     this.animTime += dt;
     if (this.hurtFlashTimer > 0) this.hurtFlashTimer -= dt;
     if (this.slowTimer > 0) this.slowTimer -= dt;
@@ -903,7 +918,36 @@ export class EnemyEntity extends Entity25D {
       this.telegraphGfx.circle(orbitX, -54, 3).fill(0xf2d18b);
     }
 
-    if (this.type === 'boss_svarog') {
+    const useSprite = Boolean(this.spriteSkin && this.spriteSkin.isReady());
+    if (useSprite && this.spriteSkin) {
+      this.rigGfx.visible = false;
+      const attackDur = this.isBoss ? 0.52 : 0.34;
+      this.spriteSkin.sync(this.state, this.lastDt, {
+        windupProgress:
+          this.state === 'WINDUP'
+            ? Math.min(1, this.stateTimer / Math.max(0.15, this.currentWindupDuration))
+            : 0,
+        attackProgress:
+          this.state === 'ATTACK' ? Math.min(1, this.stateTimer / Math.max(0.1, attackDur)) : 0,
+        flash,
+        frozen,
+        isWeak,
+        isEliteVariant: this.type === 'elite_frostspawn' || this.type === 'silvermane_lieutenant',
+      });
+      if (this.type === 'boss_cocolia' && this.shieldedByPillars) {
+        this.telegraphGfx.circle(0, -30, 28).stroke({ color: 0x7dd3fc, width: 2, alpha: 0.75 });
+      }
+      if (frozen) {
+        const localW = this.hurtWidth / this.rigScale;
+        const localH = this.hurtHeight / this.rigScale;
+        this.telegraphGfx
+          .rect(-localW * 0.6, -localH - 2, localW * 1.2, localH + 2)
+          .fill({ color: 0x7dd3fc, alpha: 0.34 })
+          .stroke({ color: 0xe0f2fe, width: 1.5 });
+      }
+    } else {
+      this.rigGfx.visible = true;
+      if (this.type === 'boss_svarog') {
       const body = flash ? 0xffffff : isWeak ? 0x64748b : 0x2f3542;
       const coat = flash ? 0xffffff : 0x4b5563;
       g.rect(-18, -58 + bob, 36, 40).fill(body);
@@ -1037,6 +1081,7 @@ export class EnemyEntity extends Entity25D {
       g.rect(-localW * 0.6, -localH - 2, localW * 1.2, localH + 2)
         .fill({ color: 0x7dd3fc, alpha: 0.42 })
         .stroke({ color: 0xe0f2fe, width: 1.5 });
+    }
     }
 
     if (!this.isBoss && this.isAlive()) {
