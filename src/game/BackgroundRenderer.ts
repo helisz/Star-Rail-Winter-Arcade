@@ -17,6 +17,16 @@ interface SnowFlake {
   alpha: number;
 }
 
+/**
+ * 背景垂直余量（世界像素）。
+ *
+ * 视差层会随 cameraY 向上位移，最多 -cameraY * parallaxY。
+ * cameraY 默认 32，理想情况下只需 32×0.68≈22px；
+ * 但 changeStage 会临时把 cameraY 设为 32，且镜头缓动/震动会再抬升十几像素。
+ * 实测取 48 时远景仍差 4px 露底，故放到 96 留足安全余量。
+ */
+const VER_PAD = 96;
+
 /** 单张位图背景层的配置 */
 interface ImageLayerSpec {
   /** public 下的资源路径 */
@@ -30,6 +40,8 @@ interface ImageLayerSpec {
   alpha?: number;
   /** 是否按世界宽度拉伸（false 则保持原始像素比例） */
   stretchToWorld?: boolean;
+  /** 关闭垂直余量：需要精确对齐地面高度的图层（地板）使用 */
+  noPad?: boolean;
 }
 
 /**
@@ -75,7 +87,7 @@ export class BackgroundRenderer {
     mid: { url: this.assetUrl('bg2.webp'), parallaxX: 0.58, parallaxY: 0.68 },
     // 地板层：地面带从图片 ~45% 开始。缩放到 BASE_HEIGHT(360) 后，
     // 让图片底部对齐世界底部，地面带自然落在可行走区之上。
-    ground: { url: this.assetUrl('bg3.webp'), parallaxX: 1.0, parallaxY: 1.0 },
+    ground: { url: this.assetUrl('bg3.webp'), parallaxX: 1.0, parallaxY: 1.0, noPad: true },
   };
 
   /**
@@ -127,12 +139,31 @@ export class BackgroundRenderer {
         if (!texture) return null;
         const sp = new Sprite(texture);
         sp.texture.source.scaleMode = 'linear';
-        // 按逻辑视口高度等比缩放，保证与世界坐标同比例
-        const scale = BASE_HEIGHT / texture.height;
+
+        // 缩放基准 = 需要覆盖的垂直高度（WORLD_HEIGHT=432），不是视口高度 BASE_HEIGHT=360。
+        //
+        // 原因：相机静止时 worldContainer.y = -cameraY(32)，画面顶端对应世界 y≈32；
+        // 背景层还有 -cameraY*parallaxY 的视差位移（远景 -11px）。
+        // 只按 360 缩放时图片顶部会落在 y≈61，0~61 露出底色 → 顶部黑边。
+        //
+        // 关键：必须**等比**缩放（宽高同一个 scale），否则图片再次被拉伸。
+        // 按 432 覆盖后得到 768×432，比例 1.777 与原始图片一致，不变形；
+        // 只是比视口 576×360 整体大 1.2 倍，作为全屏铺底完全合适。
+        // 缩放基准 = 需要覆盖的垂直高度（含上下余量）。
+        //
+        // 相机静止时 worldContainer.y = -cameraY(32)，画面顶端对应世界 y≈32；
+        // 视差层还有 -cameraY*parallaxY 的额外位移。若只按 360 或 432 缩放，
+        // 顶部会露出底色（黑边）——这是实测到的现象。
+        //
+        // 因此按「WORLD_HEIGHT + 2×VER_PAD」覆盖，宽高同一个 scale（等比，不变形），
+        // 图片自然上下都超出画面，无论镜头怎么动都不会露底。
+        // 地板层必须精确对齐地面，用 noPad 单独走 BASE 高度。
+        const coverH = spec.noPad ? WORLD_HEIGHT : WORLD_HEIGHT + VER_PAD * 2;
+        const scale = coverH / texture.height;
         sp.scale.set(scale);
         sp.anchor.set(0, 0);
-        // 垂直方向：图片底部贴住世界底部，留出向上滚动的空间
-        sp.y = (spec.offsetY ?? 0) + WORLD_HEIGHT - texture.height * scale;
+        // 让图片垂直居中于世界：上下各溢出 VER_PAD
+        sp.y = (WORLD_HEIGHT - texture.height * scale) / 2;
         if (spec.alpha !== undefined) sp.alpha = spec.alpha;
         return sp;
       } catch {
