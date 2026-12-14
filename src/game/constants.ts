@@ -74,8 +74,30 @@ export const HITSTOP_LIGHT = 0.055;
 export const HITSTOP_HEAVY = 0.095;
 export const HITSTOP_IMPACT = 0.125;
 export const HITSTOP_SECONDS = HITSTOP_LIGHT;
-export const PARRY_WINDOW_SECONDS = 0.15; // 精准弹反窗口 0.15s
-export const GUARD_DAMAGE_REDUCTION = 0.6; // 普通格挡减伤 60%
+// 弹反并入 DASH：冲刺起始的无敌帧内撞上敌人攻击判定 = 完美闪避
+export const PARRY_WINDOW_SECONDS = 0.15;
+export const PARRY_SP_REWARD = 1; // 完美闪避回 1 点 SP
+
+/**
+ * 第二技能（U 键）独立冷却，按角色定位分档。
+ *
+ * 不消耗 SP —— SP 是战技1 的资源，skill2 是防御/保命向的主动技，
+ * 用冷却而非资源约束，避免两个技能抢同一池导致玩家不敢用防御。
+ * 数值依据：进攻向短 CD（2.4s），带护盾/回复的长 CD（3.6~4s）。
+ */
+export const SKILL2_COOLDOWN: Record<string, number> = {
+  trailblazer: 3.2, // 挑空 + 30% 护盾
+  march7th: 3.0, // 冰箭散射 + 30% 护盾
+  danheng: 2.4, // 纯进攻挑空连段
+  seele: 2.4, // 幻影突袭位移
+  himeko: 3.4, // 熔火范围清怪
+  welt: 3.8, // 黑洞聚怪（强控场）
+  natasha: 4.0, // 榴弹 + 全队回复
+};
+/** 未配置角色的兜底冷却 */
+export const SKILL2_COOLDOWN_DEFAULT = 3.2;
+/** skill2 护盾：占最大生命百分比 */
+export const SKILL2_SHIELD_RATIO = 0.3;
 
 // 3 人小队与双资源参数
 export const MAX_SP = 5;

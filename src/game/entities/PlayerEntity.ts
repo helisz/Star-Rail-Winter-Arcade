@@ -6,6 +6,9 @@ import {
   JUMP_VELOCITY,
   MOVE_SPEED_MULTIPLIER,
   PARRY_WINDOW_SECONDS,
+  SKILL2_COOLDOWN,
+  SKILL2_COOLDOWN_DEFAULT,
+  SKILL2_SHIELD_RATIO,
   WALK_MAX_Y,
   WALK_MIN_Y,
   WALK_Y_SPEED_RATIO,
@@ -20,7 +23,6 @@ export type PlayerActionState =
   | 'MOVE'
   | 'JUMP'
   | 'DASH'
-  | 'GUARD'
   | 'ATTACK_1'
   | 'ATTACK_2'
   | 'ATTACK_3'
@@ -367,6 +369,8 @@ export class PlayerEntity extends Entity25D {
   private dashBufferTimer = 0;
 
   private dashCooldown = 0;
+  /** 第二技能（U 键）剩余冷却（秒） */
+  private skill2Cooldown = 0;
   private dashAfterimageTimer = 0;
   private invulnTimer = 0;
   private parryTimer = 0;
@@ -409,12 +413,34 @@ export class PlayerEntity extends Entity25D {
     return this.invulnTimer > 0 || this.state === 'DASH' || this.state === 'ULTIMATE';
   }
 
-  public isGuarding(): boolean {
-    return this.state === 'GUARD';
+  /**
+   * 是否处于完美闪避窗口：冲刺起始的短暂无敌帧。
+   *
+   * 原 GUARD 弹反已并入 DASH —— 冲刺前 0.15s 内被攻击判定命中即算完美闪避，
+   * 触发无敌延长 + 回 SP，保留高手向操作深度但不占独立按键。
+   */
+  public isInParryWindow(): boolean {
+    return this.state === 'DASH' && this.parryTimer > 0;
   }
 
-  public isInParryWindow(): boolean {
-    return this.state === 'GUARD' && this.parryTimer > 0;
+  /** 完美闪避窗口剩余时间（调试/断言用）；>0 表示窗口开启 */
+  public getParryTimer(): number {
+    return Math.max(0, this.parryTimer);
+  }
+
+  /** 当前动作状态（调试/断言用） */
+  public getState(): PlayerActionState {
+    return this.state;
+  }
+
+  /** skill2 剩余冷却（秒）；0 表示可用 */
+  public getSkill2Cooldown(): number {
+    return Math.max(0, this.skill2Cooldown);
+  }
+
+  /** skill2 冷却总时长（秒），用于 HUD 进度条 */
+  public getSkill2CooldownMax(): number {
+    return SKILL2_COOLDOWN[this.characterId] ?? SKILL2_COOLDOWN_DEFAULT;
   }
 
   public notifyHitConfirmed(): void {
@@ -460,6 +486,7 @@ export class PlayerEntity extends Entity25D {
   ): void {
     this.animTime += dt;
     if (this.dashCooldown > 0) this.dashCooldown -= dt;
+    if (this.skill2Cooldown > 0) this.skill2Cooldown -= dt;
     if (this.invulnTimer > 0) this.invulnTimer -= dt;
     if (this.parryTimer > 0) this.parryTimer -= dt;
     if (this.hurtFlashTimer > 0) this.hurtFlashTimer -= dt;
@@ -505,6 +532,8 @@ export class PlayerEntity extends Entity25D {
       this.stateTimer = 0;
       this.dashCooldown = 0.4;
       this.invulnTimer = Math.max(this.invulnTimer, 0.24);
+      // 冲刺起始开放完美闪避窗口：窗口内被攻击判定命中 = 弹反成功
+      this.parryTimer = PARRY_WINDOW_SECONDS;
       this.dashAfterimageTimer = 0;
       if (Math.abs(input.moveX) > 0.1) {
         this.facing = input.moveX > 0 ? 1 : -1;
@@ -517,12 +546,11 @@ export class PlayerEntity extends Entity25D {
       callbacks.onPlaySfx('dash');
     }
 
-    // 3. 战技强制取消普攻/挑空/冲刺攻击衔接
+    // 3. 战技1：消耗 SP（原 L 键，保持原样）
     const canSkillCancel =
       this.isGrounded() &&
       (this.state === 'IDLE' ||
         this.state === 'MOVE' ||
-        this.state === 'GUARD' ||
         this.state === 'ATTACK_1' ||
         this.state === 'ATTACK_2' ||
         this.state === 'ATTACK_3' ||
@@ -530,35 +558,60 @@ export class PlayerEntity extends Entity25D {
         this.state === 'DASH_ATTACK');
     if (input.justPressed.SKILL && canSkillCancel && callbacks.canSpendSp()) {
       callbacks.spendSp();
-      const isSkill2 = input.moveY > 0.35;
       if (Math.abs(input.moveX) > 0.15) {
         this.facing = input.moveX > 0 ? 1 : -1;
       }
-      const nextSkill = isSkill2 ? 'SKILL_2' : 'SKILL_1';
-      this.startAttackState(nextSkill);
-      const spec = getAttackSpec(this.characterId, nextSkill);
+      this.startAttackState('SKILL_1');
+      const spec = getAttackSpec(this.characterId, 'SKILL_1');
       this.vx = this.facing * (spec.lungeVx ?? 95);
       this.vy = 0;
-      if (isSkill2 && (this.characterId === 'trailblazer' || this.characterId === 'march7th')) {
-        callbacks.onGainShield(Math.round(this.config.maxHp * 0.22));
-      }
-      // 姬子：熔火爆裂 - 范围火焰伤害
-      if (this.characterId === 'himeko' && !isSkill2) {
-        // 额外范围伤害在 GameEngine 中处理
-      }
-      // 瓦尔特：虚空黑洞 - 聚怪控制
-      if (this.characterId === 'welt' && !isSkill2) {
-        // 聚怪效果在 GameEngine 中处理
-      }
-      // 希儿：幻影突袭 - 位移+单体高伤
-      if (this.characterId === 'seele' && !isSkill2) {
-        this.vx = this.facing * 200; // 更远位移
+      // 姬子：熔火爆裂 - 范围火焰伤害（在 GameEngine 中处理）
+      // 瓦尔特：虚空黑洞 - 聚怪控制（在 GameEngine 中处理）
+      if (this.characterId === 'seele') {
+        this.vx = this.facing * 200; // 幻影突袭 - 更远位移
       }
       callbacks.onPlaySfx('skill');
-      callbacks.onCallout(isSkill2 ? this.config.skill2Name : this.config.skill1Name, '#48B8B0');
+      callbacks.onCallout(this.config.skill1Name, '#48B8B0');
     }
 
-    // 4. 分状态逻辑
+    // 4. 第二技能（U 键）：独立冷却，不消耗 SP
+    //
+    // 原 GUARD 格挡在此被替换。防御价值改为「主动布置护盾」：
+    // 开拓者/三月七释放时获得 30% 最大生命护盾，其余角色是纯进攻/控场。
+    // 弹反机制并入 DASH 的完美闪避，不再占用独立按键。
+    if (this.skill2Cooldown <= 0) {
+      // 允许释放的状态：站立/移动/普攻各段/挑空/冲刺攻击/技能1/技能2 自身
+      // skill2 允许取消 skill1 与自身后摇，避免按了没反应的操作挫败感
+      const canSkill2Cancel =
+        this.isGrounded() &&
+        (this.state === 'IDLE' ||
+          this.state === 'MOVE' ||
+          this.state === 'ATTACK_1' ||
+          this.state === 'ATTACK_2' ||
+          this.state === 'ATTACK_3' ||
+          this.state === 'LAUNCHER' ||
+          this.state === 'DASH_ATTACK' ||
+          this.state === 'SKILL_1' ||
+          this.state === 'SKILL_2');
+      if (input.justPressed.SKILL2 && canSkill2Cancel) {
+        this.skill2Cooldown =
+          SKILL2_COOLDOWN[this.characterId] ?? SKILL2_COOLDOWN_DEFAULT;
+        if (Math.abs(input.moveX) > 0.15) {
+          this.facing = input.moveX > 0 ? 1 : -1;
+        }
+        this.startAttackState('SKILL_2');
+        const spec2 = getAttackSpec(this.characterId, 'SKILL_2');
+        this.vx = this.facing * (spec2.lungeVx ?? 95);
+        this.vy = 0;
+        if (this.characterId === 'trailblazer' || this.characterId === 'march7th') {
+          callbacks.onGainShield(Math.round(this.config.maxHp * SKILL2_SHIELD_RATIO));
+        }
+        callbacks.onPlaySfx('skill');
+        callbacks.onCallout(this.config.skill2Name, '#F2D18B');
+      }
+    }
+
+    // 5. 分状态逻辑
     switch (this.state) {
       case 'IDLE':
       case 'MOVE':
@@ -567,15 +620,6 @@ export class PlayerEntity extends Entity25D {
 
       case 'JUMP':
         this.handleAirborne(input, callbacks);
-        break;
-
-      case 'GUARD':
-        this.vx *= 0.8;
-        this.vy *= 0.8;
-        if (!input.held.GUARD) {
-          this.state = 'IDLE';
-          this.stateTimer = 0;
-        }
         break;
 
       case 'DASH':
@@ -672,17 +716,6 @@ export class PlayerEntity extends Entity25D {
   }
 
   private handleLocomotion(input: InputSnapshot, callbacks: PlayerCallbacks): void {
-    if (input.held.GUARD) {
-      this.state = 'GUARD';
-      this.stateTimer = 0;
-      if (input.justPressed.GUARD) {
-        this.parryTimer = PARRY_WINDOW_SECONDS;
-      }
-      this.vx = 0;
-      this.vy = 0;
-      return;
-    }
-
     if (this.jumpBufferTimer > 0 && this.isGrounded()) {
       this.jumpBufferTimer = 0;
       this.vz = JUMP_VELOCITY;
@@ -1033,16 +1066,12 @@ export class PlayerEntity extends Entity25D {
       g.rect(16 + leanX, weaponY - 3, 5, 8).fill(0xc9a66b);
     }
 
-    // 防御/精准弹反能量盾
-    if (this.state === 'GUARD') {
-      const parryGlow = this.parryTimer > 0;
-      const shieldColor = parryGlow ? 0xf2d18b : 0x48b8b0;
+    // 完美闪避窗口提示（原 GUARD 弹反已并入 DASH）：
+    // 冲刺起始 0.15s 内亮金色环，玩家可据此判断成功时机
+    if (this.isInParryWindow()) {
       this.shieldGfx
-        .rect(11, -34 + bob, 4, 28)
-        .fill({ color: shieldColor, alpha: parryGlow ? 0.95 : 0.65 });
-      this.shieldGfx
-        .circle(4, -20 + bob, 20)
-        .stroke({ color: shieldColor, width: parryGlow ? 2 : 1, alpha: 0.7 });
+        .circle(4, -20 + bob, 22)
+        .stroke({ color: 0xf2d18b, width: 2, alpha: 0.85 });
     }
   }
 }

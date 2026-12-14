@@ -13,7 +13,7 @@ const ALL_ACTIONS: InputAction[] = [
   'SKILL',
   'ULTIMATE',
   'DASH',
-  'GUARD',
+  'SKILL2',
   'SWITCH_PREV',
   'SWITCH_NEXT',
 ];
@@ -26,7 +26,7 @@ const KEY_TO_ACTION: Record<string, InputAction> = {
   ShiftLeft: 'DASH',
   ShiftRight: 'DASH',
   Space: 'DASH',
-  KeyU: 'GUARD',
+  KeyU: 'SKILL2',
   KeyQ: 'SWITCH_PREV',
   KeyE: 'SWITCH_NEXT',
 };
@@ -44,7 +44,7 @@ function createEmptyActionMap(): Record<InputAction, boolean> {
     SKILL: false,
     ULTIMATE: false,
     DASH: false,
-    GUARD: false,
+    SKILL2: false,
     SWITCH_PREV: false,
     SWITCH_NEXT: false,
   };

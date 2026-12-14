@@ -459,7 +459,7 @@ export function BattleHUD() {
             <span>空中S+J 下砸</span>
             <span>L/S+L 战技</span>
             <span>Shift 冲刺(+J)</span>
-            <span>U 弹反</span>
+            <span>U 第二技</span>
             <span>R 终结技</span>
             <span>Q/E 切人</span>
           </div>

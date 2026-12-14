@@ -10,7 +10,7 @@ export type InputAction =
   | 'SKILL'
   | 'ULTIMATE'
   | 'DASH'
-  | 'GUARD'
+  | 'SKILL2'
   | 'SWITCH_PREV'
   | 'SWITCH_NEXT';
 

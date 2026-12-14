@@ -9,8 +9,8 @@ import {
   BENCH_HEAL_RATE_PER_SEC,
   CHARACTERS,
   GRAVITY,
-  GUARD_DAMAGE_REDUCTION,
   HIT_DEPTH_TOLERANCE,
+  PARRY_SP_REWARD,
   HITSTOP_HEAVY,
   HITSTOP_IMPACT,
   HITSTOP_LIGHT,
@@ -300,6 +300,19 @@ export class GameEngine {
         };
       };
       (window as unknown as Record<string, unknown>).__bgDebug = () => this.background?.debugInfo() ?? null;
+      // skill2 冷却探针
+      (window as unknown as Record<string, unknown>).__skill2Debug = () =>
+        this.player
+          ? {
+              cd: Number(this.player.getSkill2Cooldown().toFixed(2)),
+              max: this.player.getSkill2CooldownMax(),
+              ready: this.player.getSkill2Cooldown() <= 0,
+              shield: this.getActiveMember().shield,
+              state: this.player.getState(),
+              grounded: this.player.isGrounded(),
+              parry: Number(this.player.getParryTimer().toFixed(2)),
+            }
+          : null;
       // 直连关卡（跳过菜单），仅 dev 下可用
       (window as unknown as Record<string, unknown>).__gotoStage = (stageId: string) => {
         const s = useGameUIStore.getState();
@@ -2010,15 +2023,22 @@ export class GameEngine {
       return;
     }
 
+    // 完美闪避：冲刺起始窗口内撞上攻击判定 → 弹反成功，无敌延长 + 回 SP
+    if (this.player.isInParryWindow()) {
+      this.player.triggerParrySuccess();
+      this.sp = Math.min(MAX_SP, this.sp + PARRY_SP_REWARD);
+      this.syncHudToStore(true);
+      AudioManager.playSfx('guard');
+      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 96, 'PERFECT DODGE', '#F2D18B', 13);
+      this.vfx?.spawnHitSpark(this.player.worldX, this.player.worldY - 40, 0xF2D18B, true);
+      this.gainTeamEnergy(16);
+      return;
+    }
+
     if (this.player.isInvulnerable()) return;
 
     let finalDamage = damage;
-    if (this.player.isGuarding()) {
-      finalDamage = Math.max(1, Math.round(damage * (1 - GUARD_DAMAGE_REDUCTION)));
-      AudioManager.playSfx('guard');
-      this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `GUARD -${finalDamage}`, '#48B8B0', 10);
-      this.gainTeamEnergy(10);
-    } else {
+    {
       AudioManager.playSfx('hurt');
       this.player.triggerHurt(hitDir * 55);
       this.vfx?.spawnText(this.player.worldX, this.player.worldY - 88, `-${finalDamage}`, '#E65353', 12);

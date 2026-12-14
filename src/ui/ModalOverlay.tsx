@@ -126,7 +126,7 @@ export function ModalOverlay() {
           <div className="text-xs tracking-[0.3em] text-rose-400 mb-1">SQUAD DOWN</div>
           <h3 className="text-2xl font-black text-rose-300 mb-3">全员阵亡</h3>
           <p className="text-xs text-slate-300 mb-5">
-            利用 Q/E 轮换队友后台回血，或在红光预警时用 U 精准弹反削减敌人韧性！
+            利用 Q/E 轮换队友后台回血，或在红光预警时用 Shift 冲刺触发完美闪避回 SP！
           </p>
           <div className="flex gap-3 justify-center">
             <button

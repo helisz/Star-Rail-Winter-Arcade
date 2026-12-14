@@ -110,13 +110,13 @@ const SKILLS: SkillConfig[] = [
     polar: { angle: 120, radius: ORBIT_R1 },
   },
   {
-    action: 'GUARD',
+    action: 'SKILL2',
     icon: <GuardIcon />,
     color: '#F2D18B',
     bgColor: '#2B303A',
     borderColor: '#c89b3c',
     charges: 1,
-    cooldown: 5,
+    cooldown: 0, // 冷却由 PlayerEntity.skill2Cooldown 驱动，这里不硬编码
     polar: { angle: 90, radius: ORBIT_R1 },
   },
 ];
