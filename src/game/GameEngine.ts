@@ -1077,20 +1077,32 @@ export class GameEngine {
     }
 
     const isGroundEffect = GROUND_EFFECT_IDS.has(effectId);
-    // 2.5D 纵深：groundY 用敌人/命中点的逻辑地面 Y，而不是屏幕 Y。
-    // 贴地特效直接锚到地面并压扁；命中类特效保持在命中点高度。
-    const groundY = Math.round(impactGroundY ?? this.player?.worldY ?? y);
+
+    // 2.5D 纵深：groundY 决定贴地特效落在哪个地面，以及 zIndex 排序基准。
+    //
+    // 分两种情况：
+    // - 命中类特效（hit-spark 等）：锚在**被命中者**脚下，打在谁身上就在谁身上。
+    // - 技能/AOE 类贴地特效（frost-nova、ice-shatter、flame-pillar…）：
+    //   是**释放者**的演出，必须锚在施法者脚下，否则远程放技能时
+    //   冰环会出现在敌人脚下，看起来像敌人放的。
+    //
+    // 之前统一用 impactGroundY，导致 AOE 技能特效跟随敌人高度，
+    // 视觉上浮在角色胸口高度（这是实测截图里的错位）。
+    const casterGroundY = this.player?.worldY ?? y;
+    const groundY = Math.round(isGroundEffect ? casterGroundY : (impactGroundY ?? casterGroundY));
+    // 贴地特效的横向锚点也用施法者位置（脚下炸开），命中类才用命中点
+    const effectX = isGroundEffect ? Math.round(this.player?.worldX ?? x) : x;
 
     void this.fxLayer.spawn(
       {
         effectId,
-        x,
+        x: effectX,
         // 命中类特效的 origin 就是命中点本身（AUTHORING: point of impact）。
-        // 只有贴地特效才需要下移到脚下。
+        // 贴地特效锚到施法者脚下，并做纵向压扁。
         screenY: isGroundEffect ? groundY : y,
         groundY,
         palette: PALETTES[palette],
-        flip: (this.player?.worldX ?? 0) > x,
+        flip: (this.player?.worldX ?? 0) > effectX,
         isGroundEffect,
         // 本作角色 hurtHeight=78，pixelfx 基准 38px，等比放大保持特效占比；
         // 命中火花用 0.65 权重避免盖住角色，技能/地面演出用满比

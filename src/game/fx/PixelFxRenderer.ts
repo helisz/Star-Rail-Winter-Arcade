@@ -23,8 +23,10 @@ export interface PixelFxInstance {
   sprites: { back: Sprite | null; front: Sprite | null };
   /** 创建时的逻辑地面 Y（= 实体 worldY），zIndex 排序基准 */
   groundY: number;
-  /** 是否贴地特效（做透视压扁） */
+  /** 是否贴地特效（锚定地面） */
   isGroundEffect: boolean;
+  /** 是否做透视压扁 */
+  flatten: boolean;
   /** 本次实例的缩放（不含压扁） */
   scale: number;
   /** 已存活时间 */
@@ -56,8 +58,15 @@ export interface PixelFxSpawnConfig {
   seed?: number;
   /** 是否只渲染某一层；缺省两层都渲染 */
   layer?: FxLayerName;
-  /** 是否贴地特效：true 时纵向压扁并锚定地面 */
+  /** 是否贴地特效：true 时锚定地面（Y 用 groundY，锚点移到图片底边中点） */
   isGroundEffect?: boolean;
+  /**
+   * 是否做纵向透视压扁（scale.y *= 0.55）。
+   *
+   * 与 isGroundEffect 分开：竖直特效（火柱、落雷）需要贴地定位但不应压扁，
+   * 压扁会变成一摊。缺省跟随 isGroundEffect。
+   */
+  flatten?: boolean;
   /** 本作角色像素高度；pixelfx 基准 38px，用于等比缩放 */
   actorHeight?: number;
   /** 尺寸权重：命中火花 0.65，地面/技能演出 1.0 */
@@ -114,6 +123,7 @@ export class PixelFxRenderer {
     const textures = { back: texture, front: texture };
 
     const isGroundEffect = cfg.isGroundEffect ?? false;
+    const flatten = cfg.flatten ?? isGroundEffect;
     const actorRatio = cfg.actorHeight ? cfg.actorHeight / PIXELFX_ACTOR_HEIGHT : 1;
     const scale = (cfg.scale ?? 1) * actorRatio * (cfg.sizeWeight ?? 1);
     const groundY = cfg.groundY ?? cfg.screenY;
@@ -126,9 +136,11 @@ export class PixelFxRenderer {
       sp.y = cfg.screenY;
 
       if (isGroundEffect) {
-        // 贴地：锚点收到 canvas 底边中点，纵向压扁 → 视觉上平铺在地面
+        // 贴地：锚点收到 canvas 底边中点，Y 贴住地面
         sp.anchor.set(0.5, 1);
-        sp.scale.set(scale, scale * GROUND_PERSPECTIVE_SQUASH);
+        // 只有平铺型（环/阵/波）才纵向压扁；竖直型（火柱/落雷）保持等比，
+        // 否则高大的特效会被压成一摊。
+        sp.scale.set(scale, flatten ? scale * GROUND_PERSPECTIVE_SQUASH : scale);
         sp.y = groundY;
       } else {
         sp.anchor.set(anchorPxX / w, oy / h);
@@ -157,6 +169,7 @@ export class PixelFxRenderer {
       sprites,
       groundY,
       isGroundEffect,
+      flatten,
       scale,
       age: 0,
       duration: meta.duration ?? 1,
@@ -240,7 +253,7 @@ export class PixelFxRenderer {
 
   /** 调试快照 */
   public debugInfo() {
-    const { sprites, effectId, groundY, isGroundEffect, age, duration } = this.instance;
+    const { sprites, effectId, groundY, isGroundEffect, flatten, age, duration } = this.instance;
     const sp = sprites.front ?? sprites.back;
     return {
       effect: effectId,
@@ -248,6 +261,7 @@ export class PixelFxRenderer {
       y: sp ? Math.round(sp.y) : 0,
       groundY,
       isGroundEffect,
+      flatten,
       zIndexBack: sprites.back?.zIndex ?? null,
       zIndexFront: sprites.front?.zIndex ?? null,
       visible: sp?.visible ?? false,

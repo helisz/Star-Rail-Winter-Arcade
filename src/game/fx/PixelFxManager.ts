@@ -62,7 +62,16 @@ async function loadFxModule(effectId: string): Promise<unknown | null> {
   return p;
 }
 
-/** 贴地特效白名单：需要做纵向透视压扁 */
+/**
+ * 贴地特效白名单：这些特效的视觉原点在地面，不应浮在角色胸口。
+ *
+ * 判定标准：特效语义是「从地面炸开 / 铺在地面」的 AOE 演出。
+ * 这些特效会被锚到施法者脚下。
+ *
+ * 注意：本集合只决定**定位**（Y 用 groundY 而非命中点），
+ * 不决定是否透视压扁——竖直特效（火柱、落雷）需要贴地定位但不该压扁，
+ * 见 FLAT_GROUND_IDS。
+ */
 export const GROUND_EFFECT_IDS = new Set([
   'impacts/ground-slam',
   'ice/frost-nova',
@@ -70,6 +79,26 @@ export const GROUND_EFFECT_IDS = new Set([
   'melee/spin-slash',
   'spawn/spawn-portal',
   'explosions/plasma-explosion',
+  'ice/ice-shatter',
+  'ice/snowflake-burst',
+  'fire/flame-pillar',
+  'lightning/lightning-strike',
+]);
+
+/**
+ * 需要纵向透视压扁的贴地特效子集。
+ *
+ * 只有「平铺在地面上的环/阵/波」才压扁（scale.y *= 0.55）。
+ * 竖直向特效（flame-pillar 火柱、lightning-strike 落雷、ground-slam 冲击波）
+ * 虽然从地面起，但本身是高的，压扁会变成一摊——保持原始比例。
+ */
+export const FLAT_GROUND_IDS = new Set([
+  'ice/frost-nova',
+  'fire/fire-ring',
+  'spawn/spawn-portal',
+  'ice/ice-shatter',
+  'ice/snowflake-burst',
+  'melee/spin-slash',
 ]);
 
 const MAX_ACTIVE = 32;
@@ -142,8 +171,10 @@ export class PixelFxManager {
     if (!mod || this.disposed) return null;
 
     const isGroundEffect = cfg.isGroundEffect ?? GROUND_EFFECT_IDS.has(cfg.effectId);
+    // 压扁只作用于「平铺型」地面特效，竖直型（火柱/落雷/冲击波）保持等比
+    const flatten = cfg.flatten ?? (isGroundEffect && FLAT_GROUND_IDS.has(cfg.effectId));
 
-    const renderer = new PixelFxRenderer(mod, { ...cfg, isGroundEffect }, target);
+    const renderer = new PixelFxRenderer(mod, { ...cfg, isGroundEffect, flatten }, target);
     this.renderers.push(renderer);
     return renderer;
   }
