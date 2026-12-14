@@ -84,17 +84,17 @@ export class TrailblazerSprite {
     this.rows.idle = {
       w: idleMeta.w,
       h: idleMeta.h,
-      baseY: idleMeta.baseY,
+      baseY: 0,
       frames: idle.map((_, i) => `idle_${i}.png`),
     };
     this.rows.move = {
       w: moveMeta.w,
       h: moveMeta.h,
-      baseY: moveMeta.baseY,
+      baseY: 0,
       frames: move.map((_, i) => `move_${i}.png`),
     };
 
-    // 两行画布尺寸一致（meta 保证），取 idle 的
+    // 均匀切格：所有帧画布尺寸相同（512x1024），脚底线天然对齐
     this.canvasH = idleMeta.h;
 
     // 让画布高度对应世界 78px

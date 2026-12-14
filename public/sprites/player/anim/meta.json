@@ -1,80 +1,96 @@
 {
+  "cellW": 512,
+  "cellH": 1024,
   "rows": {
     "idle": {
-      "w": 2000,
-      "h": 951,
-      "baseY": 951,
+      "w": 512,
+      "h": 1024,
       "frames": [
         {
           "index": 0,
           "file": "idle_0.png",
-          "w": 464,
-          "h": 951,
-          "pasteX": 0,
-          "pasteY": 0
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
         },
         {
           "index": 1,
           "file": "idle_1.png",
-          "w": 464,
-          "h": 951,
-          "pasteX": 512,
-          "pasteY": 0
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
         },
         {
           "index": 2,
           "file": "idle_2.png",
-          "w": 464,
-          "h": 951,
-          "pasteX": 1024,
-          "pasteY": 0
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
         },
         {
           "index": 3,
           "file": "idle_3.png",
-          "w": 464,
-          "h": 951,
-          "pasteX": 1536,
-          "pasteY": 0
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
         }
       ]
     },
     "move": {
-      "w": 2000,
-      "h": 951,
-      "baseY": 951,
+      "w": 512,
+      "h": 1024,
       "frames": [
         {
           "index": 0,
           "file": "move_0.png",
-          "w": 464,
-          "h": 951,
-          "pasteX": 0,
-          "pasteY": 0
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
         },
         {
           "index": 1,
           "file": "move_1.png",
-          "w": 464,
-          "h": 943,
-          "pasteX": 512,
-          "pasteY": 8
+          "fg": [
+            32,
+            49,
+            495,
+            991
+          ]
         },
         {
           "index": 2,
           "file": "move_2.png",
-          "w": 464,
-          "h": 951,
-          "pasteX": 1024,
-          "pasteY": 0
+          "fg": [
+            32,
+            49,
+            495,
+            999
+          ]
         },
         {
           "index": 3,
           "file": "move_3.png",
-          "w": 464,
-          "h": 943,
-          "pasteX": 1536,
-          "pasteY": 8
+          "fg": [
+            32,
+            49,
+            495,
+            991
+          ]
         }
       ]
     }
