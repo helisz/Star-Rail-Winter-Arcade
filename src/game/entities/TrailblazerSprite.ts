@@ -58,7 +58,10 @@ const LOOPING = new Set(['idle', 'move']);
  *
  * 数值由 slice_rest.py 逐帧实测前景包围盒求出。
  */
-const CLIP_GEOM: Record<string, { bodyH: number; footY: number }> = {
+const CLIP_GEOM: Record<
+  string,
+  { bodyH: number; footY: number; perFrame?: number[] }
+> = {
   idle: { bodyH: 951, footY: 999 },
   move: { bodyH: 951, footY: 999 },
   attack1: { bodyH: 640, footY: 660 },
@@ -70,6 +73,10 @@ const CLIP_GEOM: Record<string, { bodyH: number; footY: number }> = {
   ult2: { bodyH: 962, footY: 1010 },
   hurt: { bodyH: 936, footY: 1000 },
   dead: { bodyH: 887, footY: 999 },
+  // 跳跃 8 帧的 bodyH 不一致（下蹲时角色被压扁），必须逐帧取值，
+  // 否则共用一套缩放会让角色在起跳/落地时忽大忽小。
+  // 数值来自切图时的实测 alpha 包围盒。
+  jump: { bodyH: 951, footY: 999, perFrame: [855, 927, 927, 927, 943, 951, 871, 951] },
 };
 
 const CLIP_NAMES = [
@@ -84,6 +91,8 @@ const CLIP_NAMES = [
   'ult2',
   'hurt',
   'dead',
+  // 跳跃是 2x4 共 8 帧，帧数在 CLIP_FRAMES 里单独配
+  'jump',
 ] as const;
 export type ClipName = (typeof CLIP_NAMES)[number];
 
@@ -98,6 +107,8 @@ interface ClipData {
   textures: Texture[];
   /** 该动作专用缩放：让本体高度渲染为 WORLD_HEIGHT */
   scale: number;
+  /** 逐帧缩放（跳跃下蹲时角色被压扁，bodyH 每帧不同）；缺省用 scale */
+  frameScales?: number[];
   /** 锚点 y：脚底在纹理内的比例位置 */
   anchorY: number;
 }
@@ -140,6 +151,9 @@ export class TrailblazerSprite {
       this.clips[name] = {
         textures,
         scale: WORLD_HEIGHT / geom.bodyH,
+        // 逐帧几何：跳跃下蹲帧被压扁，bodyH 每帧不同，
+        // 共用一套 scale 会让角色在起跳/落地时忽大忽小
+        frameScales: geom.perFrame?.map((h) => WORLD_HEIGHT / h),
         anchorY: geom.footY / canvasH,
       };
     });
@@ -195,6 +209,9 @@ export class TrailblazerSprite {
       this.elapsed = 0;
       // 换动作时同步切换几何，否则攻击帧会按待机的 scale 渲染
       this.sprite.anchor.y = data.anchorY;
+      const s0 = data.frameScales?.[0] ?? data.scale;
+      this.sprite.scale.x = s0;
+      this.sprite.scale.y = s0;
     }
 
     this.elapsed += dt;
@@ -217,8 +234,9 @@ export class TrailblazerSprite {
     this.sprite.texture = frames[idx];
     // 朝向翻转由父层 bodyContainer.scale 统一处理（Entity25D:94）。
     // 这里再乘一次 facing 会与父层互相抵消，导致向左走仍显示朝右的帧。
-    this.sprite.scale.x = data.scale;
-    this.sprite.scale.y = data.scale;
+    const s = data.frameScales?.[idx] ?? data.scale;
+    this.sprite.scale.x = s;
+    this.sprite.scale.y = s;
     this.sprite.y = -bobY;
   }
 }

@@ -311,6 +311,14 @@ export class GameEngine {
           playerLabel: this.player ? this.player.container.label : null,
           playerState: this.player?.getState() ?? null,
           batSlamCount: this.batSlam?.count ?? 0,
+          hasJumpClip: (() => {
+            const p = this.player as unknown as {
+              spriteSkin?: { hasClip(n: string): boolean };
+              useSpriteSkin?: boolean;
+            } | null;
+            if (!p?.spriteSkin) return 'no-skin';
+            return `${p.useSpriteSkin ? 'on' : 'off'}:${p.spriteSkin.hasClip('jump')}`;
+          })(),
           entityLayerSortable: this.entityLayer.sortableChildren,
           entityLayerChildCount: this.entityLayer.children.length,
           enemyYs: this.enemies.filter((e) => e.isAlive()).map((e) => Math.round(e.worldY)),
