@@ -330,6 +330,11 @@ export class GameEngine {
         s.selectStage(stageId);
         s.startBattle(stageId);
       };
+      // 队伍能量探针：__fillEnergy() 全员充满，用于验证 1/2/3 瞬发大招
+      (window as unknown as Record<string, unknown>).__fillEnergy = () => {
+        for (const m of this.squad) m.energy = MAX_ENERGY;
+        return this.squad.map((m) => ({ id: m.id, energy: m.energy }));
+      };
       (window as unknown as Record<string, unknown>).__fxSpawn = (id = 'impacts/hit-spark', px?: number, py?: number) => {
         const x = px ?? (this.player ? this.player.worldX : 300);
         const y = py ?? (this.player ? this.player.worldY - 40 : 260);
