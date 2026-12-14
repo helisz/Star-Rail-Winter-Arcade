@@ -463,6 +463,8 @@ export class GameEngine {
     player.facing = 1;
     this.player = player;
     this.entityLayer.addChild(player.container);
+    // 异步启用开拓者贴图皮肤；失败时 PlayerEntity 内部静默回退程序化绘制
+    void player.enableSpriteSkin();
 
     this.cameraX = 0;
     this.cameraY = 32;
